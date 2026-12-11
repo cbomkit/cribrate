@@ -14,13 +14,42 @@ Use Go 1.23 or newer. Live Java API inspection also needs JDK 21 or newer.
 Saved inventories can be reused without Java installed.
 
 ```sh
-go build -trimpath -o bin/cbomkit-coverage ./cmd/cbomkit-coverage
+go build -trimpath -o bin/cbomkit-coverage .
 bin/cbomkit-coverage --help
 ```
 
 Schemas and the Java inspection helper are embedded in the binary. The CLI
 does not need Python or a detector checkout at runtime. The scope profile and
 exported rule manifest are supplied as input files.
+
+## Project layout
+
+```text
+main.go                      Process entry point and shutdown signals
+cmd/
+  root.go                    Cobra command tree and execution
+  measure.go                 Measurement flags and terminal output
+  validate.go                Contract validation command
+internal/
+  app/measure.go             Measurement workflow and result publication
+  coverage/                  Contracts, rule selection, matching, and scoring
+  adapter/
+    adapter.go               Ecosystem adapter interface
+    java/                    JAR acquisition and public API inspection
+schemas/                     Embedded JSON Schemas
+profiles/                    Library scope profiles
+testdata/                    Shared contract fixtures
+docs/                        Adapter contract documentation
+```
+
+Commands handle arguments, help, and terminal output. The application workflow
+coordinates validated inputs, ecosystem adapters, coverage calculation, and JSON
+publication. The coverage and adapter packages are independent of Cobra. Tests
+live beside the packages they exercise.
+
+This follows [Cobra's command layout](https://cobra.dev/docs/how-to-guides/working-with-commands/)
+and [Go's guidance on internal packages](https://go.dev/doc/modules/layout).
+Use `go run . --help` to run directly from the checkout.
 
 ## Export detector rules
 
@@ -157,6 +186,7 @@ go vet ./...
 
 Tests cover dependency scopes and cycles, overloads, inheritance, named-parameter
 review, implementation weighting, factories/builders, JSON gaps, contract failures,
-atomic publication, CLI output, cache identity, and download failures. The live Java
+atomic publication, CLI output/help, independent command invocations, cache identity,
+and download failures. The live Java
 adapter test compiles a small fixture using `javac` and `jar`; it skips when JDK
 tools are unavailable.

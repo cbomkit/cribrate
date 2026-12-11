@@ -114,6 +114,8 @@ handles the previous PoC's cache format after checksum verification; fresh saves
 always use v1. Future Go, Python, and C# inspection code can use different runtimes
 while producing the same public inventory contract.
 
-Adapters are registered in the CLI today. An external-process adapter protocol or
-dynamic plugin loader can be added later around the versioned JSON boundary.
-No detector or profile data needs to be exposed to ecosystem inspection.
+Adapters are selected in the [application workflow](../internal/app/measure.go).
+Cobra commands handle arguments and terminal output independently of that workflow.
+An external-process adapter protocol or dynamic plugin loader can be added later
+around the versioned JSON boundary. No detector or profile data needs to be exposed
+to ecosystem inspection.

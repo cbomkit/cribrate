@@ -1,10 +1,8 @@
-// Package cli connects validated inputs, ecosystem adapters, and JSON reporting.
-package cli
+// Package app orchestrates library measurement independently of command handling.
+package app
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -27,84 +25,6 @@ type Options struct {
 	Cache         string
 	Inventory     string
 	SaveInventory string
-}
-
-func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	// Keep operational output separate from the percentage consumed by scripts.
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: cbomkit-coverage measure [flags] | validate <kind> <file>")
-		return 2
-	}
-	var err error
-	switch args[0] {
-	case "-h", "--help", "help":
-		fmt.Fprintln(stdout, "usage: cbomkit-coverage measure [flags] | validate <rule-manifest|scope-profile|api-inventory> <file>")
-		return 0
-	case "--version":
-		fmt.Fprintln(stdout, Version)
-		return 0
-	case "validate":
-		if len(args) != 3 {
-			err = fmt.Errorf("usage: cbomkit-coverage validate <rule-manifest|scope-profile|api-inventory> <file>")
-			break
-		}
-		data, readErr := os.ReadFile(args[2])
-		err = readErr
-		if err == nil {
-			err = coverage.Validate(data, args[1])
-		}
-		if err == nil {
-			fmt.Fprintf(stdout, "Valid %s\n", args[1])
-		}
-	case "measure":
-		flags := flag.NewFlagSet("measure", flag.ContinueOnError)
-		flags.SetOutput(stderr)
-		var options Options
-		home, _ := os.UserHomeDir()
-		flags.StringVar(&options.Rules, "rules", "", "Detector rule manifest (required)")
-		flags.StringVar(&options.Profile, "profile", "", "Library scope profile (required)")
-		flags.StringVar(&options.Version, "version", "", "Exact library release (required)")
-		flags.StringVar(&options.Output, "output", "", "Coverage JSON destination (required)")
-		flags.StringVar(&options.Jar, "jar", "", "Use an existing local Java artifact")
-		flags.StringVar(&options.Cache, "cache", filepath.Join(home, ".cache", "cbomkit-coverage"), "Artifact cache")
-		flags.StringVar(&options.Inventory, "inventory", "", "Reuse an inventory verified against --jar")
-		flags.StringVar(&options.SaveInventory, "save-inventory", "", "Save versioned API metadata")
-		if err = flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		if err != nil {
-			break
-		}
-		if flags.NArg() > 0 {
-			err = fmt.Errorf("unexpected argument %q", flags.Arg(0))
-			break
-		}
-		if options.Rules == "" || options.Profile == "" || options.Version == "" || options.Output == "" {
-			err = fmt.Errorf("--rules, --profile, --version, and --output are required")
-			break
-		}
-		var report coverage.Report
-		report, err = Measure(ctx, options, stderr)
-		if err != nil {
-			break
-		}
-		if report.CoveragePercent == nil {
-			fmt.Fprintln(stdout, "N/A")
-		} else {
-			fmt.Fprintf(stdout, "%.2f%%\n", *report.CoveragePercent)
-		}
-		fmt.Fprintf(stderr, "JSON gaps saved to %s\n", options.Output)
-		if report.Algorithms.Provisional {
-			fmt.Fprintf(stderr, "Scope is provisional: %d types need classification\n", report.Algorithms.Unclassified)
-		}
-	default:
-		err = fmt.Errorf("unknown command %q", args[0])
-	}
-	if err != nil {
-		fmt.Fprintf(stderr, "cbomkit-coverage: %v\n", err)
-		return 2
-	}
-	return 0
 }
 
 func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Report, error) {
