@@ -1,0 +1,342 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "language": {
+      "type": "string",
+      "minLength": 1
+    },
+    "library": {
+      "$ref": "#/$defs/library"
+    },
+    "detector": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "ruleSet": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "revision",
+        "dirty",
+        "ruleSet"
+      ],
+      "additionalProperties": false
+    },
+    "roots": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    },
+    "ruleSets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "versions": {
+            "$ref": "#/$defs/libraryVersions"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/library"
+      }
+    },
+    "libraryRoots": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "language",
+    "detector",
+    "roots",
+    "rules",
+    "ruleSets"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cbomkit:coverage:rule-manifest:1",
+  "title": "CBOMkit coverage rule manifest",
+  "$defs": {
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exact": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "factory": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "exact",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "rule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "exactOwner": {
+          "type": "boolean"
+        },
+        "argumentMode": {
+          "enum": [
+            "ordered",
+            "any"
+          ]
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/parameter"
+          }
+        },
+        "namedParameters": {
+          "type": "boolean"
+        },
+        "bundle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contextProperties": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "declaringRuleSet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "owners",
+        "names",
+        "exactOwner",
+        "argumentMode",
+        "parameters",
+        "namedParameters",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "libraryVersions": {
+      "type": "object",
+      "properties": {
+        "library": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "since": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]+(\\.[0-9]+)*$"
+        },
+        "until": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]+(\\.[0-9]+)*$"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "library",
+        "since",
+        "until",
+        "note"
+      ],
+      "additionalProperties": false,
+      "description": "Reserved library annotation metadata. Bounds are half-open [since, until); null bounds are open. A missing annotation applies to all versions. The initial selection policy retains all rules."
+    },
+    "library": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "ecosystem": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "coordinates": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "ecosystem",
+                "coordinates"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bundles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "id",
+        "adapter",
+        "artifact"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "library"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "libraries"
+            ]
+          },
+          {
+            "required": [
+              "libraryRoots"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "required": [
+        "libraries",
+        "libraryRoots"
+      ],
+      "not": {
+        "required": [
+          "library"
+        ]
+      }
+    }
+  ]
+}

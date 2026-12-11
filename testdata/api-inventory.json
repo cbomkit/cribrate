@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "language": "java",
+  "library": {
+    "id": "example",
+    "version": "1.81.0"
+  },
+  "adapter": {
+    "name": "java",
+    "version": "1"
+  },
+  "runtime": {
+    "name": "java",
+    "version": "21"
+  },
+  "artifactVersion": "1.81.0",
+  "artifactSha256": "70ea06053509b85e86aaa7ae9a844c489068f32741581cb6b773af42e272d088",
+  "namespaceSeparator": ".",
+  "universalTypes": [
+    "java.lang.Object"
+  ],
+  "namespaces": [
+    {
+      "name": "example",
+      "recursive": true
+    }
+  ],
+  "symbols": [
+    "example.Cipher"
+  ],
+  "hierarchy": {
+    "example.Cipher": []
+  },
+  "types": [
+    {
+      "name": "example.Cipher",
+      "namespace": "example",
+      "abstract": false,
+      "interface": false,
+      "enum": false
+    }
+  ],
+  "members": [
+    {
+      "owner": "example.Cipher",
+      "declaredBy": "example.Cipher",
+      "name": "<init>",
+      "parameters": [],
+      "kind": "constructor"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "language": "java",
+  "library": {"id": "example", "adapter": "java", "artifact": {"ecosystem": "maven", "coordinates": "example:crypto"}},
+  "detector": {"name": "fixture", "revision": "fixture", "dirty": false, "ruleSet": "ExampleRules"},
+  "roots": ["constructor"],
+  "ruleSets": [{"id": "ExampleRules"}],
+  "rules": [{"id": "constructor", "owners": ["example.Cipher"], "names": ["<init>"], "exactOwner": true, "argumentMode": "ordered", "parameters": [], "namedParameters": false, "children": []}]
+}

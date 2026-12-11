@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "name": "Example scope",
+  "library": "example",
+  "language": "java",
+  "packages": [{"name": "example", "recursive": true}],
+  "families": {"Cipher": ["example.Cipher"]},
+  "explicitTypes": {},
+  "factoryMethods": [],
+  "supportingContracts": [],
+  "excludedTypes": {},
+  "notes": []
+}

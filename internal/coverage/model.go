@@ -1,0 +1,163 @@
+// Package coverage owns the contracts, rule selection, and declaration coverage calculation.
+package coverage
+
+type Artifact struct {
+	Ecosystem   string `json:"ecosystem"`
+	Coordinates string `json:"coordinates"`
+}
+
+type Library struct {
+	ID       string    `json:"id"`
+	Adapter  string    `json:"adapter"`
+	Artifact *Artifact `json:"artifact"`
+	Bundles  []string  `json:"bundles,omitempty"`
+}
+
+type Parameter struct {
+	Type     string   `json:"type"`
+	Exact    bool     `json:"exact"`
+	Children []string `json:"children"`
+	Name     *string  `json:"name,omitempty"`
+	Optional bool     `json:"optional,omitempty"`
+	Factory  string   `json:"factory,omitempty"`
+}
+
+type Rule struct {
+	ID                string      `json:"id"`
+	Owners            []string    `json:"owners"`
+	Names             []string    `json:"names"`
+	ExactOwner        bool        `json:"exactOwner"`
+	ArgumentMode      string      `json:"argumentMode"`
+	Parameters        []Parameter `json:"parameters"`
+	NamedParameters   bool        `json:"namedParameters"`
+	Children          []string    `json:"children"`
+	Bundle            string      `json:"bundle,omitempty"`
+	Context           string      `json:"context,omitempty"`
+	ContextProperties *string     `json:"contextProperties,omitempty"`
+	DeclaringRuleSet  *string     `json:"declaringRuleSet,omitempty"`
+}
+
+type RuleSet struct {
+	ID       string         `json:"id"`
+	Versions map[string]any `json:"versions,omitempty"`
+}
+
+type Manifest struct {
+	SchemaVersion int                 `json:"schemaVersion"`
+	Language      string              `json:"language"`
+	Library       *Library            `json:"library,omitempty"`
+	Libraries     []Library           `json:"libraries,omitempty"`
+	LibraryRoots  map[string][]string `json:"libraryRoots,omitempty"`
+	Detector      map[string]any      `json:"detector"`
+	Roots         []string            `json:"roots"`
+	Rules         []Rule              `json:"rules"`
+	RuleSets      []RuleSet           `json:"ruleSets"`
+}
+
+type Namespace struct {
+	Name      string `json:"name"`
+	Recursive bool   `json:"recursive"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+type ExplicitType struct {
+	Family        string   `json:"family"`
+	Reason        string   `json:"reason"`
+	Methods       []string `json:"methods,omitempty"`
+	CreationTypes []string `json:"creationTypes,omitempty"`
+	Source        string   `json:"source,omitempty"`
+}
+
+type Profile struct {
+	Schema              string                  `json:"$schema,omitempty"`
+	SchemaVersion       int                     `json:"schemaVersion"`
+	Name                string                  `json:"name"`
+	Library             string                  `json:"library"`
+	Language            string                  `json:"language"`
+	Packages            []Namespace             `json:"packages"`
+	InventoryPackages   []Namespace             `json:"inventoryPackages,omitempty"`
+	Families            map[string][]string     `json:"families"`
+	ExplicitTypes       map[string]ExplicitType `json:"explicitTypes"`
+	FactoryMethods      []string                `json:"factoryMethods"`
+	SupportingContracts []string                `json:"supportingContracts"`
+	ExcludedTypes       map[string]string       `json:"excludedTypes"`
+	ExcludedPackages    []Namespace             `json:"excludedPackages,omitempty"`
+	Notes               []string                `json:"notes"`
+}
+
+// Inventory is the versioned boundary between ecosystem inspection and coverage.
+// Names are opaque symbol IDs; adapters supply namespace membership explicitly.
+type Inventory struct {
+	SchemaVersion      int                 `json:"schemaVersion"`
+	Language           string              `json:"language"`
+	Library            InventoryLibrary    `json:"library"`
+	Adapter            Producer            `json:"adapter"`
+	Runtime            Producer            `json:"runtime"`
+	ArtifactVersion    string              `json:"artifactVersion"`
+	ArtifactSHA256     string              `json:"artifactSha256"`
+	NamespaceSeparator string              `json:"namespaceSeparator"`
+	UniversalTypes     []string            `json:"universalTypes"`
+	Namespaces         []Namespace         `json:"namespaces"`
+	Symbols            []string            `json:"symbols"`
+	Hierarchy          map[string][]string `json:"hierarchy"`
+	Types              []Type              `json:"types"`
+	Members            []Member            `json:"members"`
+}
+
+type Producer struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+type InventoryLibrary struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+}
+
+type Type struct {
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Abstract  bool   `json:"abstract"`
+	Interface bool   `json:"interface"`
+	Enum      bool   `json:"enum"`
+}
+
+type Member struct {
+	Owner      string   `json:"owner"`
+	DeclaredBy string   `json:"declaredBy"`
+	Name       string   `json:"name"`
+	Parameters []string `json:"parameters"`
+	Kind       string   `json:"kind"`
+	Static     bool     `json:"static"`
+	ReturnType string   `json:"returnType,omitempty"`
+	Exclusion  string   `json:"exclusion,omitempty"`
+}
+
+type Edge struct {
+	Rule  string `json:"rule"`
+	Via   string `json:"via"`
+	Index *int   `json:"index,omitempty"`
+}
+
+type Match struct {
+	Rule   string `json:"rule"`
+	Status string `json:"status"`
+	Path   []Edge `json:"path"`
+}
+
+type MatchedMember struct {
+	Member
+	Signature    string  `json:"signature"`
+	Matches      []Match `json:"matches"`
+	Status       string  `json:"status"`
+	Verification string  `json:"verification"`
+}
+
+type Selection struct {
+	Roots        []string `json:"-"`
+	Rules        []Rule   `json:"-"`
+	Policy       string   `json:"policy"`
+	Library      string   `json:"library"`
+	Version      string   `json:"version"`
+	VersionAware bool     `json:"versionAware"`
+}
