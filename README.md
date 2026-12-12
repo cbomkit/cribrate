@@ -4,22 +4,32 @@ Measure declared crypto-library recognition using a detector's rule manifest,
 a library scope profile, and the actual versioned library artifact. The Go
 command prints a percentage to stdout and writes detailed gaps as JSON.
 
-The first ecosystem adapter inspects Java JARs. A Bouncy Castle lightweight
-scope profile is included. The core owns rule selection, signature matching,
-scope decisions, scoring, and reporting.
+Every language module exported by `sonar-cryptography` is supported: Java,
+Python, Go, and C#. Built-in adapters inspect Maven JARs and JDK modules, PyPI
+wheels and sdists, Go source releases and modules, and NuGet packages. Starter
+scope profiles cover each library the detector targets. The core owns rule
+selection, signature matching, scope decisions, scoring, and reporting.
 
 ## Build
 
-Use Go 1.23 or newer. Live Java API inspection also needs JDK 21 or newer.
-Saved inventories can be reused without Java installed.
+Use Go 1.23 or newer.
 
 ```sh
 go build -trimpath -o bin/cbomkit-coverage .
 bin/cbomkit-coverage --help
 ```
 
-Schemas and the Java inspection helper are embedded in the binary. The CLI
-does not need Python or a detector checkout at runtime. The scope profile and
+Schemas and inspection helpers are embedded in the binary. Runtime requirements
+depend on the adapter. Saved inventories can be reused without any of them.
+
+| Adapter | Needs at runtime |
+| --- | --- |
+| `java` | JDK 21+ (`java` on `PATH` or `JAVA_HOME`) |
+| `python` | Python 3.9+ (`python3`, or `CBOMKIT_PYTHON`); the package is never imported |
+| `go` | Nothing; sources are parsed in the CLI |
+| `csharp` | Nothing; assembly metadata is read in the CLI |
+
+The CLI does not need a detector checkout at runtime. The scope profile and
 exported rule manifest are supplied as input files.
 
 ## Project layout
@@ -31,11 +41,16 @@ cmd/
   measure.go                 Measurement flags and terminal output
   validate.go                Contract validation command
 internal/
-  app/measure.go             Measurement workflow and result publication
+  app/measure.go             Measurement workflow, adapter registry, and publication
   coverage/                  Contracts, rule selection, matching, and scoring
+    semantics.go             Per-language matching semantics
   adapter/
-    adapter.go               Ecosystem adapter interface
-    java/                    JAR acquisition and public API inspection
+    adapter.go               Adapter interface and shared download/verification helpers
+    java/                    JAR and JDK module inspection
+    python/                  Static wheel/sdist inspection through an embedded helper
+    golang/                  Go source release and module inspection
+    csharp/                  NuGet package inspection
+      metadata/              ECMA-335 assembly metadata reader
 schemas/                     Embedded JSON Schemas
 profiles/                    Library scope profiles
 testdata/                    Shared contract fixtures
@@ -47,26 +62,24 @@ coordinates validated inputs, ecosystem adapters, coverage calculation, and JSON
 publication. The coverage and adapter packages are independent of Cobra. Tests
 live beside the packages they exercise.
 
-This follows [Cobra's command layout](https://cobra.dev/docs/how-to-guides/working-with-commands/)
-and [Go's guidance on internal packages](https://go.dev/doc/modules/layout).
-Use `go run . --help` to run directly from the checkout.
-
 ## Export detector rules
 
-The exporter belongs to `sonar-cryptography`. Run its command in that checkout.
+The exporter belongs to `sonar-cryptography`. Run it in that checkout once per
+language module.
 
 ```sh
-python3 tools/export-rule-manifest.py --module java --output target/java-rule-manifest.json
+for module in java python go csharp; do
+  python3 tools/export-rule-manifest.py --module $module --output target/$module-rule-manifest.json
+done
 ```
 
-This builds the selected detector module and exports its registered rule graph.
-An optional `--library bcprov` filter selects a library and retains all its
-dependencies. The coverage CLI consumes either a module manifest or a
-single-library manifest independently of the exporter and Maven.
+Each export contains the module's complete rule graph, a `libraries` catalogue,
+and the entry rules of each library. An optional `--library` filter exports a
+single library with all its dependencies. The coverage CLI consumes either form.
 
 ## Measure a library version
 
-Run from this project, replacing the manifest path with your detector checkout.
+Pick the profile for a library and the manifest of its language module.
 
 ```sh
 bin/cbomkit-coverage measure \
@@ -76,42 +89,88 @@ bin/cbomkit-coverage measure \
   --output output/bcprov-1.81.json
 ```
 
-The Java adapter downloads the exact Maven Central artifact declared in the
-selected library's manifest entry. Supply `--jar /absolute/path/to/library.jar`
-to use an existing artifact. `--cache` changes the download cache, which defaults
-to `~/.cache/cbomkit-coverage`. Downloads are published atomically after checking
-the archive contains a JAR manifest.
+The adapter downloads the exact release declared by the profile or manifest and
+caches it in `~/.cache/cbomkit-coverage` (`--cache` changes this). Downloads are
+verified before publication to the cache. `--artifact` uses a local artifact
+instead: a JAR, wheel, sdist, Python or Go source tree, Go module zip, Go source
+release, GOROOT, `.nupkg`, or JDK home. `--jar` remains an alias for JARs.
 
 The profile's library ID selects the manifest's entry roots. Cross-library rule
-dependencies remain reachable. Java library versions must be numeric, and the
-JAR's manifest version must match the requested version. Trailing zero components
-are equivalent, so `1.81` matches `1.81.0`. SHA-256 identifies the exact bytes used.
+dependencies remain reachable. The adapter checks that the inspected artifact is
+the requested release; see [version interpretation](docs/adapters.md#version-interpretation).
+SHA-256 identifies the exact bytes used.
+
+## Included profiles
+
+| Profile | Manifest | Library | Artifact | Example version |
+| --- | --- | --- | --- | --- |
+| `bc-lightweight.json` | java | `bcprov` | `org.bouncycastle:bcprov-jdk18on` | `1.81` |
+| `jca.json` | java | `jca` | JDK `java.base` | `21` |
+| `ssl.json` | java | `ssl` | JDK `java.base` | `21` |
+| `random.json` | java | `random` | JDK `java.base` | `21` |
+| `dcm4che.json` | java | `dcm4che` | `org.dcm4che:dcm4che-net` (dcm4che repository) | `5.36.0` |
+| `auth-nimbus-jose-jwt.json` | java | `auth` | `com.nimbusds:nimbus-jose-jwt` | `10.11.1` |
+| `auth-java-jwt.json` | java | `auth` | `com.auth0:java-jwt` | `4.6.2` |
+| `auth-jjwt.json` | java | `auth` | `io.jsonwebtoken:jjwt-api` | `0.13.0` |
+| `pyca-cryptography.json` | python | `pyca` | PyPI `cryptography` | `46.0.3` |
+| `go-std-crypto.json` | go | `gocrypto` | Go standard library | `1.27.5` |
+| `go-x-crypto.json` | go | `gocrypto` | `golang.org/x/crypto` | `v0.45.0` |
+| `dotnet-crypto.json` | csharp | `dotnet` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
+| `dotnet-tls.json` | csharp | `dotnettls` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
+| `mailkit.json` | csharp | `mailkit` | NuGet `MailKit` | `4.8.0` |
+| `npgsql.json` | csharp | `npgsql` | NuGet `Npgsql` | `10.0.0` |
+| `fo-dicom.json` | csharp | `fodicom` | NuGet `fo-dicom` | `5.2.6` |
+
+Profiles declare their artifact, since several detector libraries span multiple
+artifacts or ship with a runtime. The `auth` rules, for example, are measured per
+SDK. JDK profiles measure the selected runtime (`JAVA_HOME`, or `--artifact` with a
+JDK home), so `--version 21` must match it.
+
+The C# `openssl` and `schannel` groups detect native APIs, OpenSSL's C functions
+and the Windows SSPI, called through P/Invoke with wildcard receivers. They have
+no managed artifact to inspect. Measure them with a hand-written inventory
+supplied through `--inventory` and `--artifact`.
+
+Starter profiles are reviewed selections. New public types appear as unclassified
+until a profile classifies them, which makes the scope provisional.
 
 ## What the percentage means
 
-Each selected public concrete algorithm implementation counts once. A type is
-recognized when at least one configured creation API has a compatible rule.
-Constructors, configured factories, explicitly selected static operations, and
-configured builders can be creation APIs. Overloads and lifecycle calls such as
-`update` and `reset` do not increase the headline denominator.
+Each selected implementation counts once: a public concrete type, an abstract
+type with explicit static factories, or a Python module or Go package with listed
+functions. It is recognized when at least one of its entry points has a
+compatible rule. Entry points are constructors, configured factories, explicitly
+selected static operations or package functions, and configured builders.
+Overloads and lifecycle calls such as `update` and `reset` do not increase the
+headline denominator.
 
-Missing creation APIs on recognized types appear as partial gaps. The report also
-includes a separate percentage for implementations whose creation APIs are all
-covered, plus raw signature diagnostics. These are estimates from declarations.
-Scanner execution, parameter extraction, and CBOM correctness need scenario tests.
+Missing entry points on recognized implementations appear as partial gaps. The
+report also includes a separate percentage for implementations whose entry
+points are all covered, plus raw signature diagnostics. These are estimates from
+declarations. Scanner execution, parameter extraction, and CBOM correctness need
+scenario tests.
+
+Matching follows the detector's semantics for the language: Java hierarchy-aware
+owners, Python qualified names with wildcard and keyword binding, Go package
+names, and C# simple names with argument categories. The report records the
+semantics in `metadata.matchingSemantics` and lists language-specific limitations.
 
 ## JSON output
 
 - `coveragePercent` is the numeric percentage printed to stdout.
-- `gaps.missing` lists implementations with no matched creation API.
-- `gaps.partial` lists recognized implementations with uncovered creation APIs.
+- `gaps.missing` lists implementations with no matched entry point.
+- `gaps.partial` lists recognized implementations with uncovered entry points.
 - `gaps.review` lists uncertain signature compatibility.
 - `gaps.unclassified` lists public types still requiring a scope decision.
 - `algorithms.byFamily` and `algorithms.byPackage` contain grouped counts.
 - `algorithms.selection` records each public type's inclusion or exclusion reason.
+- `algorithms.absentExplicitTypes` lists profile selections the measured release does
+  not contain, such as types added in a later release.
+- `unresolvedOwners` lists rule owners absent from the inventory, often APIs newer
+  than the measured release.
 - `ruleSelection` records the policy and selected library/version.
 - `metadata` identifies the detector revision, artifact checksum, input checksums,
-  adapter, inspection runtime, and CLI version.
+  adapter, inspection runtime, matching semantics, and CLI version.
 
 Empty denominators produce `N/A` on stdout and JSON `null`. Unclassified types
 make the scope provisional and produce a notice on stderr. Operational logs and
@@ -120,10 +179,15 @@ arguments, failed inspection, and invalid contracts exit with status 2.
 
 ## Scope profiles and schemas
 
-Copy `profiles/bc-lightweight.json` to select package paths, recursion, crypto
-contracts, creation APIs, and reviewed exclusions. `inventoryPackages` can inspect
-a broader scope needed by dependent rules while `packages` chooses which
-implementations enter the score. The inventory must cover every selected package.
+Copy a profile to select package paths, recursion, crypto contracts, creation
+APIs, and reviewed exclusions. `inventoryPackages` can inspect a broader scope
+needed by dependent rules while `packages` chooses which implementations enter
+the score. The inventory must cover every selected package.
+
+`typeSelection: "explicit"` scores only `explicitTypes`; other public types are
+excluded with a reason. An explicit type's `methods` adds static entry points, and
+`methodsOnly` restricts entry points to those methods, as for Go packages and JCA
+engines. `artifact` and `adapter` override the manifest's library descriptor.
 
 All three public documents have bundled Draft 2020-12 JSON Schemas.
 
@@ -138,17 +202,16 @@ uses the embedded schemas offline. Document `$schema` values never trigger fetch
 
 ```sh
 bin/cbomkit-coverage validate rule-manifest /path/to/rules.json
-bin/cbomkit-coverage validate scope-profile profiles/bc-lightweight.json
+bin/cbomkit-coverage validate scope-profile profiles/go-std-crypto.json
 bin/cbomkit-coverage validate api-inventory output/bcprov-1.81-api.json
 ```
 
 ## Ecosystem adapters
 
 The [adapter contract](docs/adapters.md) defines the request, versioned inventory,
-normalization rules, failure behavior, and checks for future ecosystem adapters.
-The Go [interface](internal/adapter/adapter.go) is small. The public interchange
-boundary is the inventory JSON and its schema. The current CLI has one built-in
-Java adapter; dynamic plugin loading is a future extension.
+normalization rules, per-language matching semantics, failure behavior, and the
+steps for adding an adapter. The public interchange boundary is the inventory
+JSON and its schema.
 
 ## Versioning boundary
 
@@ -161,32 +224,30 @@ representing `@LibraryVersions(library, since, until, note)`, with numeric half-
 ranges `[since, until)`. Annotation export and filtering are deferred. That work
 can be added at the exporter and selection boundaries independently of adapters.
 
-Module exports contain `libraries` and `libraryRoots`. Known artifact coordinates
-are exported for bcprov and pyca. Other groups can carry null artifact metadata,
-which requires a local artifact or metadata supplied during export. Only Java
-inventory is currently implemented.
-
 ## Reuse a library inventory
 
 Add `--save-inventory output/bcprov-1.81-api.json` to a measurement. Reuse it with
-`--inventory output/bcprov-1.81-api.json --jar /path/to/original.jar`. The adapter
-checks identity, version, checksum, and namespace coverage. A saved inventory can
-be measured against a new rule manifest without invoking Java again.
+`--inventory output/bcprov-1.81-api.json --artifact /path/to/original.jar`. The
+adapter checks identity, version, checksum, and namespace coverage. A saved
+inventory can be measured against a new rule manifest without running inspection
+again. JDK inventories are bound to the runtime's release file instead of an
+archive.
 
 The Java adapter also imports the previous Python PoC's unversioned Java inventory
-format after checking its checksum. Saving it writes the new v1 contract. The
-core consumes the validated v1 inventory in both cases.
+format after checking its checksum. Saving it writes the new v1 contract.
 
 ## Tests
 
 ```sh
 go test ./...
 go vet ./...
+python3 -m unittest discover -s internal/adapter/python -p 'inventory_test.py'
 ```
 
-Tests cover dependency scopes and cycles, overloads, inheritance, named-parameter
-review, implementation weighting, factories/builders, JSON gaps, contract failures,
-atomic publication, CLI output/help, independent command invocations, cache identity,
-and download failures. The live Java
-adapter test compiles a small fixture using `javac` and `jar`; it skips when JDK
-tools are unavailable.
+Tests cover dependency scopes and cycles, overloads, inheritance, per-language
+matching semantics, named-parameter binding, implementation weighting,
+factories/builders, JSON gaps, contract failures, atomic publication, CLI
+output/help, cache identity, and download failures. Adapter tests build fixtures
+for each ecosystem. Live Java tests need JDK tools and skip otherwise; the Go
+adapter also inventories the local GOROOT. `CBOMKIT_TEST_NUGET` and
+`CBOMKIT_TEST_DOTNET_DLL` enable tests against real .NET packages.

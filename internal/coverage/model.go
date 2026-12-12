@@ -4,6 +4,11 @@ package coverage
 type Artifact struct {
 	Ecosystem   string `json:"ecosystem"`
 	Coordinates string `json:"coordinates"`
+	// Repository, Dependencies, and Framework are optional acquisition hints that
+	// scope profiles can declare; detector manifests carry only ecosystem and coordinates.
+	Repository   string   `json:"repository,omitempty"`
+	Dependencies []string `json:"dependencies,omitempty"`
+	Framework    string   `json:"framework,omitempty"`
 }
 
 type Library struct {
@@ -65,15 +70,23 @@ type ExplicitType struct {
 	Reason        string   `json:"reason"`
 	Methods       []string `json:"methods,omitempty"`
 	CreationTypes []string `json:"creationTypes,omitempty"`
-	Source        string   `json:"source,omitempty"`
+	// MethodsOnly counts only the listed methods, ignoring constructors and factories.
+	MethodsOnly bool   `json:"methodsOnly,omitempty"`
+	Source      string `json:"source,omitempty"`
 }
 
 type Profile struct {
-	Schema              string                  `json:"$schema,omitempty"`
-	SchemaVersion       int                     `json:"schemaVersion"`
-	Name                string                  `json:"name"`
-	Library             string                  `json:"library"`
-	Language            string                  `json:"language"`
+	Schema        string `json:"$schema,omitempty"`
+	SchemaVersion int    `json:"schemaVersion"`
+	Name          string `json:"name"`
+	Library       string `json:"library"`
+	Language      string `json:"language"`
+	// Adapter and Artifact override the manifest's library descriptor so one detector
+	// library group can be measured against each artifact it spans.
+	Adapter  string    `json:"adapter,omitempty"`
+	Artifact *Artifact `json:"artifact,omitempty"`
+	// TypeSelection is "contracts" (default) or "explicit"; explicit counts only explicitTypes.
+	TypeSelection       string                  `json:"typeSelection,omitempty"`
 	Packages            []Namespace             `json:"packages"`
 	InventoryPackages   []Namespace             `json:"inventoryPackages,omitempty"`
 	Families            map[string][]string     `json:"families"`
@@ -102,6 +115,8 @@ type Inventory struct {
 	Hierarchy          map[string][]string `json:"hierarchy"`
 	Types              []Type              `json:"types"`
 	Members            []Member            `json:"members"`
+	// Aliases maps further public names of a symbol, such as Python re-exports, to its canonical name.
+	Aliases map[string]string `json:"aliases,omitempty"`
 }
 
 type Producer struct {
@@ -120,6 +135,15 @@ type Type struct {
 	Abstract  bool   `json:"abstract"`
 	Interface bool   `json:"interface"`
 	Enum      bool   `json:"enum"`
+	// Module marks a Python module or Go package that owns free functions.
+	Module bool `json:"module,omitempty"`
+}
+
+// ParameterDetail describes binding properties that ordered type lists cannot express.
+type ParameterDetail struct {
+	Name        string `json:"name,omitempty"`
+	Optional    bool   `json:"optional,omitempty"`
+	KeywordOnly bool   `json:"keywordOnly,omitempty"`
 }
 
 type Member struct {
@@ -131,6 +155,10 @@ type Member struct {
 	Static     bool     `json:"static"`
 	ReturnType string   `json:"returnType,omitempty"`
 	Exclusion  string   `json:"exclusion,omitempty"`
+	// ParameterDetails is absent for ecosystems whose parameters are all required and positional.
+	ParameterDetails []ParameterDetail `json:"parameterDetails,omitempty"`
+	// Variadic accepts additional positional arguments beyond the declared parameters.
+	Variadic bool `json:"variadic,omitempty"`
 }
 
 type Edge struct {

@@ -19,6 +19,117 @@
       "type": "string",
       "minLength": 1
     },
+    "adapter": {
+      "enum": [
+        "java",
+        "python",
+        "go",
+        "csharp"
+      ],
+      "description": "Overrides the manifest library's inventory adapter"
+    },
+    "artifact": {
+      "type": "object",
+      "description": "Overrides the manifest library's artifact so one detector library group can be measured per artifact",
+      "properties": {
+        "ecosystem": {
+          "enum": [
+            "maven",
+            "jdk",
+            "pypi",
+            "go",
+            "nuget"
+          ]
+        },
+        "coordinates": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^https://",
+          "description": "Maven repository base URL; defaults to Maven Central"
+        },
+        "dependencies": {
+          "type": "array",
+          "description": "Additional artifacts of the same ecosystem needed to resolve the inspected API, as coordinates@version",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*@[A-Za-z0-9][A-Za-z0-9_.+-]*$"
+          }
+        },
+        "framework": {
+          "type": "string",
+          "pattern": "^[a-z0-9.]+$",
+          "description": "NuGet target framework folder, such as net8.0"
+        }
+      },
+      "required": [
+        "ecosystem",
+        "coordinates"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "ecosystem": {
+                "const": "maven"
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "repository"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ecosystem": {
+                "const": "nuget"
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "framework"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "ecosystem": {
+                "enum": [
+                  "maven",
+                  "nuget"
+                ]
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "dependencies"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "typeSelection": {
+      "enum": [
+        "contracts",
+        "explicit"
+      ],
+      "description": "contracts infers families from implemented contracts; explicit scores only explicitTypes and excludes all other types"
+    },
     "packages": {
       "type": "array",
       "minItems": 1,
@@ -96,6 +207,10 @@
               "minLength": 1
             }
           },
+          "methodsOnly": {
+            "type": "boolean",
+            "description": "Count only the listed methods as entry points, ignoring constructors and factories"
+          },
           "reason": {
             "type": "string",
             "minLength": 1
@@ -109,7 +224,27 @@
           "family",
           "reason"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "methodsOnly": {
+              "const": true
+            }
+          },
+          "required": [
+            "methodsOnly"
+          ]
+        },
+        "then": {
+          "required": [
+            "methods"
+          ],
+          "properties": {
+            "methods": {
+              "minItems": 1
+            }
+          }
+        }
       }
     },
     "factoryMethods": {

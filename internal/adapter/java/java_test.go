@@ -123,6 +123,54 @@ func TestLegacyInventoryImport(t *testing.T) {
 
 type roundTrip func(*http.Request) (*http.Response, error)
 
+func TestRuntimeInventory(t *testing.T) {
+	// The running JDK is the artifact; its feature release names the version.
+	java := jdkTool(t, "java")
+	output, err := exec.Command(java, "-XshowSettings:properties", "-version").CombinedOutput()
+	if err != nil {
+		t.Skip(err)
+	}
+	feature, home := "", ""
+	for _, line := range strings.Split(string(output), "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "java.specification.version = "); ok {
+			feature = value
+		}
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "java.home = "); ok {
+			home = value
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, "release")); err != nil {
+		t.Skipf("JDK release file unavailable: %v", err)
+	}
+	request := adapter.Request{Library: coverage.Library{ID: "jca", Adapter: "java", Artifact: &coverage.Artifact{Ecosystem: "jdk", Coordinates: "java.base"}}, Language: "java", Version: feature, ArtifactPath: home, Namespaces: []coverage.Namespace{{Name: "javax.crypto", Recursive: false}}, Log: &bytes.Buffer{}}
+	inventory, err := (Adapter{}).Inventory(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cipher := false
+	for _, member := range inventory.Members {
+		cipher = cipher || member.Owner == "javax.crypto.Cipher" && member.Name == "getInstance" && member.Static
+	}
+	if !cipher {
+		t.Fatal("Cipher.getInstance was not inventoried")
+	}
+	request.Version = "1"
+	if _, err := (Adapter{}).Inventory(context.Background(), request); err == nil {
+		t.Fatal("mismatched JDK release accepted")
+	}
+}
+
+func TestDependencyCoordinates(t *testing.T) {
+	request := adapter.Request{Library: coverage.Library{Artifact: &coverage.Artifact{Ecosystem: "maven", Coordinates: "org.example:crypto", Dependencies: []string{"org.example:core"}}}, CacheDirectory: t.TempDir()}
+	if _, err := (Adapter{}).dependencies(context.Background(), request); err == nil || !strings.Contains(err.Error(), "groupId:artifactId@version") {
+		t.Fatalf("dependency without version accepted: %v", err)
+	}
+	request.Library.Artifact.Dependencies = []string{"../escape:core@1.0"}
+	if _, err := (Adapter{}).dependencies(context.Background(), request); err == nil {
+		t.Fatal("path traversal accepted")
+	}
+}
+
 func (transport roundTrip) RoundTrip(request *http.Request) (*http.Response, error) {
 	return transport(request)
 }

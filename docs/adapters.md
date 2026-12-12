@@ -2,9 +2,16 @@
 
 An adapter resolves a specific library artifact and returns its public API
 inventory. The Go core selects detector rules, matches signatures, applies the
-scope profile, and computes percentages and gaps. A new ecosystem gets its own
-adapter and translates native names into the same vocabulary used by its rule
-manifest and scope profile.
+scope profile, and computes percentages and gaps. Each ecosystem has its own
+adapter that translates native names into the vocabulary used by its detector
+language module.
+
+| Adapter | Languages | Artifact sources | Inspection |
+| --- | --- | --- | --- |
+| `java` | Java | Maven repositories, local JARs, the running JDK (`jdk`) | Embedded `LibraryApiInventory.java`, JDK 21+ |
+| `python` | Python | PyPI wheels and sdists, local archives or source trees | Embedded `inventory.py`, Python 3.9+, never imports the package |
+| `go` | Go | go.dev source releases (`std`), proxy.golang.org module zips, local trees | `go/parser` in the CLI, no toolchain needed |
+| `csharp` | C# | NuGet packages, including `Microsoft.NETCore.App.Ref` | ECMA-335 metadata reader in the CLI, no .NET SDK needed |
 
 ## Request and result
 
@@ -16,10 +23,12 @@ type Adapter interface {
 }
 ```
 
-The request includes the library descriptor from the manifest, language,
-requested version, inventory namespaces, optional local artifact, artifact cache,
-optional saved inventory, and diagnostic writer. Cancellation must stop downloads
-and helper processes. Diagnostics go to the writer; stdout belongs to CLI results.
+The request includes the library descriptor, language, requested version,
+inventory namespaces, optional local artifact, artifact cache, optional saved
+inventory, and diagnostic writer. The descriptor comes from the rule manifest,
+with `adapter` and `artifact` overridden by the scope profile when it declares
+them. Cancellation must stop downloads and helper processes. Diagnostics go to
+the writer; stdout belongs to CLI results.
 
 The result must validate against
 [api-inventory.schema.json](../schemas/api-inventory.schema.json), with schema ID
@@ -29,7 +38,7 @@ The result must validate against
 | Field | Meaning |
 | --- | --- |
 | `schemaVersion` | Contract version, currently `1` |
-| `language` | Matches the rule manifest and profile |
+| `language` | Matches the rule manifest and profile; selects matching semantics |
 | `library.id`, `library.version` | Library identity and inspected release |
 | `adapter.name`, `adapter.version` | Inventory producer and its normalization version |
 | `runtime.name`, `runtime.version` | Runtime used for inspection, since runtime changes can affect API visibility |
@@ -39,83 +48,121 @@ The result must validate against
 | `universalTypes` | Broad root types that must not turn arbitrary methods into factory candidates |
 | `symbols` | All artifact type/module symbols, including symbols outside inspected namespaces |
 | `hierarchy` | Direct ancestry by canonical type ID, including external parameter and return types |
-| `types` | Public type/module owners with explicit namespace and abstract/interface/enum flags |
+| `types` | Public type/module owners with namespace, abstract/interface/enum flags, and `module` for Python modules and Go packages |
 | `members` | Public callable signatures under their usable receiver/owner |
+| `aliases` | Optional further public names of a symbol, such as Python re-exports and Go type aliases |
 
 The fixture [api-inventory.json](../testdata/api-inventory.json) is a complete
 example. Schema versions and adapter versions are separate. A changed document
 shape requires a new schema version; changed ecosystem normalization can require
-a new adapter version. Unknown schema versions fail validation. Java currently
-accepts producer `java` at version `1`.
+a new adapter version. Unknown schema versions fail validation.
 
 ## Normalization rules
 
-- Names are canonical symbol IDs matching the detector's exported signatures.
+- Names are canonical symbol IDs in the ecosystem's own spelling: Java binary
+  names, Python import paths, Go `importpath.Type`, and .NET metadata full names.
+  The core normalizes them to the detector's spelling during matching (see below).
   The core uses the explicit namespace on each type rather than splitting its ID.
 - Include publicly usable types only. An inaccessible enclosing type makes a
-  nested Java type inaccessible. Record abstract/interface/enum flags so scope
+  nested type inaccessible. Record abstract/interface/enum flags so scope
   selection can explain exclusions. Unsupported flags are false for other owners.
 - Include inherited callable APIs under the public owner where a caller can use
   them. `declaredBy` records the declaration origin. Exclude synthetic/bridge
   duplicates and universal root-object methods in the adapter.
-- `kind` is `constructor`, `method`, or `function`. Java constructors use the
-  rule exporter's `<init>` name. A free function can use a module descriptor as
-  its owner; its normalized name must agree with the matching ecosystem exporter.
-- `parameters` contains canonical declared types in order. Java erases generic
-  parameters and expresses arrays with `[]`. `static` and `returnType` support
-  factory selection and are required for methods and functions. Explicit static
-  entry points are configured in profiles.
+- `kind` is `constructor`, `method`, `function`, or `variable`. Constructors use
+  the rule exporter's `<init>` name. Free functions and package-level values use
+  their module or package as owner. Go struct literals are constructors whose
+  parameters are the exported fields.
+- `parameters` contains canonical declared types in order. Python unions are
+  written `A | B`; every alternative needs its own hierarchy record. `static` and
+  `returnType` are required for methods, functions, and variables.
+- `parameterDetails`, aligned with `parameters`, records names, optionality, and
+  keyword-only binding where the ecosystem has them. `variadic` marks members
+  accepting further positional arguments. Omit both when every parameter is a
+  required positional one.
 - Every public owner appears in `symbols`, `types`, and `hierarchy`. Every
   referenced hierarchy parent has a hierarchy entry; leaf types have `[]`.
-  Ancestry must be acyclic. Additional external types can appear in `hierarchy`
-  without being public artifact owners in `types`. Callable declaring, parameter,
-  and return types must also have hierarchy records, including primitive/void leaves.
+  Ancestry must be acyclic. Callable declaring, parameter, and return types must
+  also have hierarchy records, including primitive/void leaves.
 - If a callable is intentionally unusable, retain it with an `exclusion` reason.
   Broader semantic exclusions and algorithm classifications belong in profiles.
 - Namespace inventories must be complete for their declared scope. The adapter
   may inspect a broader scope than requested and must record that actual scope.
-  Recursive namespace matching respects `namespaceSeparator` boundaries.
 
-The shared matcher currently estimates ordered declaration compatibility using
-exact types, ancestry, wildcard rules, and covariant array ancestry. Named binding
-is marked for review. Richer semantics for another ecosystem may require extending
-the shared model and contract. Returning a normalized inventory alone does not
-prove that all language-specific call semantics are supported.
+## Matching semantics by language
+
+The detector's language modules compare calls differently. The core reproduces
+each module's comparison for the inventory language. The selected semantics are
+recorded in the report's `metadata.matchingSemantics`.
+
+| Language | Owners | Arguments | Follow-up rules |
+| --- | --- | --- | --- |
+| Java | Nominal; non-exact owners include subtypes | Erased types with ancestry; narrower rule types are review | Receiver rules stay on the matched owner |
+| Python | Exact qualified names; `Module.Class(...)` reaches constructors; a function name stands for its return type | `.*` prefix wildcards; unresolved values make mismatches review; keywords bind by name | Unrestricted, as the detector traces values by name |
+| Go | Package names only (`crypto/aes` matches `aes`); pointers ignored | Package-name types; no overloading, so mismatches are review | Unrestricted |
+| C# | Simple type names as written in source; no subtype matching for named receivers | Keyword aliases (`int`), argument categories, named and optional binding; known category clashes are rejected | Receiver rules apply to the factory's result type and its subtypes |
+
+The matcher estimates declaration compatibility only. Returning a normalized
+inventory alone does not prove that all language-specific call semantics are
+supported by the detector.
 
 ## Failures and cache reuse
 
 Return a complete inventory or an error. Failed downloads, missing dependencies,
-reflection failures, unsupported formats, incompatible saved inventory versions,
-and an unverified release must fail measurement. Partial inventories must not
-silently reduce the denominator.
+reflection or parse failures, unsupported formats, incompatible saved inventory
+versions, and an unverified release must fail measurement. Partial inventories
+must not silently reduce the denominator. Python compiled modules without stubs
+are reported on stderr because their API cannot be read statically.
 
-Before reusing saved metadata, bind it to the requested language, adapter,
-library ID, version, artifact checksum, and namespace coverage. Exact scope can
-reuse a recursive inventory of its parent namespace. Recursive scope cannot
-reuse an exact-only inventory. The CLI also checks that all profile packages
-were inventoried, including when `inventoryPackages` overrides acquisition scope.
+Before reusing saved metadata, the shared `adapter.Verify` binds it to the
+requested language, adapter, library ID, version, artifact checksum, and
+namespace coverage. Exact scope can reuse a recursive inventory of its parent
+namespace. Recursive scope cannot reuse an exact-only inventory. Source
+directories are identified by a digest of their source files. The CLI also checks
+that all profile packages were inventoried, including when `inventoryPackages`
+overrides acquisition scope.
 
-Version interpretation belongs to the ecosystem adapter. The Java adapter
-accepts numeric versions and treats trailing zero components as equivalent.
-It checks the JAR's `Implementation-Version`, falling back to `Bundle-Version`.
-The requested release must agree with both inventory version fields.
+Downloads are published to the cache only after verification: JAR manifests,
+PyPI SHA-256 digests, Go module zip layout, Go release `VERSION`, and NuGet
+`.nuspec` metadata.
 
-## Current Java implementation
+## Version interpretation
 
-The Java adapter acquires Maven Central JARs or uses `--jar`. Its embedded
-`LibraryApiInventory.java` helper uses only the standard JDK and never needs
-detector classes. It reads multi-release JARs for the inspection runtime, uses a
-platform-parent class loader, and disables library class initialization. Missing
-dependencies fail inspection. The runtime version is recorded in the inventory.
+| Adapter | Requested version | Verified against |
+| --- | --- | --- |
+| `java` (Maven) | Numeric release, trailing zeros equivalent | `Implementation-Version`, `Bundle-Version`, Maven `pom.properties`, else the downloaded coordinates |
+| `java` (JDK) | Feature release such as `21` | `Runtime.version()` of the selected JDK; updates match |
+| `python` | PEP 440 release such as `46.0.3` | `Version` in wheel `METADATA` or sdist `PKG-INFO` |
+| `go` (std) | Go release such as `1.24.0` | `VERSION` in the source release or GOROOT |
+| `go` (module) | Module version such as `v0.45.0` | Module proxy path and `go.mod` module path |
+| `csharp` | NuGet version such as `9.0.0` | `.nuspec` version |
 
-Reflection JSON from the helper is private to this adapter. The adapter translates
-it into the public v1 contract and validates the result. An explicit importer
-handles the previous PoC's cache format after checksum verification; fresh saves
-always use v1. Future Go, Python, and C# inspection code can use different runtimes
-while producing the same public inventory contract.
+## Profile-declared artifacts
 
-Adapters are selected in the [application workflow](../internal/app/measure.go).
-Cobra commands handle arguments and terminal output independently of that workflow.
-An external-process adapter protocol or dynamic plugin loader can be added later
-around the versioned JSON boundary. No detector or profile data needs to be exposed
-to ecosystem inspection.
+Detector library groups do not always correspond to one artifact. `gocrypto`
+covers the Go standard library and `golang.org/x/crypto`; `auth` spans several
+JWT and SAML SDKs; `jca`, `ssl`, and `random` are JDK modules. A profile's
+`artifact` declares which artifact it measures, overriding the manifest:
+
+```json
+"artifact": {
+  "ecosystem": "maven",
+  "coordinates": "org.dcm4che:dcm4che-net",
+  "repository": "https://www.dcm4che.org/maven2",
+  "dependencies": ["org.dcm4che:dcm4che-core@5.36.0"]
+}
+```
+
+`ecosystem` is `maven`, `jdk`, `pypi`, `go`, or `nuget`. `repository` changes the
+Maven repository. `dependencies` adds Maven JARs to the inspection class path or
+NuGet packages that supply base types. `framework` selects a NuGet target
+framework folder; otherwise the newest .NET, then .NET Standard, folder is used.
+
+## Adding an adapter
+
+Implement the interface in `internal/adapter/<name>`, register it in
+[`app.Adapters`](../internal/app/measure.go), and add matching semantics for its
+language in [semantics.go](../internal/coverage/semantics.go) if it differs from
+an existing one. An external-process adapter protocol or dynamic plugin loader can
+be added later around the versioned JSON boundary. No detector or profile data
+needs to be exposed to ecosystem inspection.

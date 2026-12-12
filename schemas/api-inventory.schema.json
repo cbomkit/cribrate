@@ -30,7 +30,8 @@
       "required": ["name", "namespace", "abstract", "interface", "enum"],
       "properties": {
         "name": {"$ref": "#/$defs/name"}, "namespace": {"type": "string"},
-        "abstract": {"type": "boolean"}, "interface": {"type": "boolean"}, "enum": {"type": "boolean"}
+        "abstract": {"type": "boolean"}, "interface": {"type": "boolean"}, "enum": {"type": "boolean"},
+        "module": {"type": "boolean", "description": "Python module or Go package owning free functions"}
       }
     }},
     "members": {"type": "array", "items": {
@@ -40,15 +41,33 @@
         "owner": {"$ref": "#/$defs/name"}, "declaredBy": {"$ref": "#/$defs/name"},
         "name": {"$ref": "#/$defs/name"},
         "parameters": {"type": "array", "items": {"$ref": "#/$defs/name"}},
-        "kind": {"enum": ["constructor", "method", "function"]},
+        "kind": {"enum": ["constructor", "method", "function", "variable"], "description": "variable is a package-level value, such as Go's rand.Reader"},
         "static": {"type": "boolean"}, "returnType": {"$ref": "#/$defs/name"},
-        "exclusion": {"$ref": "#/$defs/name"}
+        "exclusion": {"$ref": "#/$defs/name"},
+        "parameterDetails": {
+          "description": "Per-parameter binding details, aligned with parameters. Absent means every parameter is required and positional.",
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "name": {"$ref": "#/$defs/name"},
+              "optional": {"type": "boolean"},
+              "keywordOnly": {"type": "boolean"}
+            }
+          }
+        },
+        "variadic": {"type": "boolean", "description": "Accepts further positional arguments beyond the declared parameters"}
       },
       "allOf": [{
-        "if": {"properties": {"kind": {"enum": ["method", "function"]}}},
+        "if": {"properties": {"kind": {"enum": ["method", "function", "variable"]}}},
         "then": {"required": ["static", "returnType"]}
       }]
-    }}
+    }},
+    "aliases": {
+      "description": "Further public names of a symbol, such as Python re-exports, mapped to its canonical name",
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/name"}
+    }
   },
   "$defs": {
     "name": {"type": "string", "minLength": 1},

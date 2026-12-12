@@ -45,6 +45,8 @@ type Algorithms struct {
 	Selection    []ScopeDecision             `json:"selection"`
 	ByFamily     map[string]AlgorithmSummary `json:"byFamily"`
 	ByPackage    map[string]AlgorithmSummary `json:"byPackage"`
+	// AbsentExplicitTypes lists profile selections the inspected release does not contain.
+	AbsentExplicitTypes []string `json:"absentExplicitTypes"`
 }
 
 type Gap struct {
@@ -127,7 +129,7 @@ func CoversNamespace(requested Namespace, available []Namespace, separator strin
 	return false
 }
 
-func classifyType(descriptor Type, profile Profile, inventory Inventory) (ScopeDecision, []string) {
+func classifyType(descriptor Type, profile Profile, inventory Inventory, callable bool) (ScopeDecision, []string) {
 	// Apply package scope and reviewed exclusions before inferring crypto families.
 	decision := ScopeDecision{Name: descriptor.Name, Status: "outside", Reason: "Outside the configured package paths"}
 	inside := false
@@ -138,7 +140,10 @@ func classifyType(descriptor Type, profile Profile, inventory Inventory) (ScopeD
 		return decision, nil
 	}
 	decision.Status = "excluded"
-	if descriptor.Abstract || descriptor.Interface || descriptor.Enum {
+	explicit, isExplicit := profile.ExplicitTypes[descriptor.Name]
+
+	// Explicit static entry points can live on abstract classes, such as .NET's Aes.Create.
+	if (descriptor.Abstract || descriptor.Interface || descriptor.Enum) && !(isExplicit && len(explicit.Methods) > 0) {
 		decision.Reason = "Abstract type, interface, or enum"
 		return decision, nil
 	}
@@ -155,9 +160,23 @@ func classifyType(descriptor Type, profile Profile, inventory Inventory) (ScopeD
 
 	// Explicit classifications supplement contracts for static APIs and builders.
 	decision.Status = "included"
-	if explicit, ok := profile.ExplicitTypes[descriptor.Name]; ok {
+	if isExplicit {
 		decision.Reason = explicit.Reason
 		return decision, []string{explicit.Family}
+	}
+
+	// Packages and modules are reviewed explicitly; those without functions own nothing to score.
+	if profile.TypeSelection == "explicit" {
+		decision.Status, decision.Reason = "excluded", "Not an explicitly selected implementation"
+		return decision, nil
+	}
+	if descriptor.Module {
+		if !callable {
+			decision.Status, decision.Reason = "excluded", "Module without public functions"
+		} else {
+			decision.Status, decision.Reason = "unclassified", "Module functions need classification in the profile"
+		}
+		return decision, nil
 	}
 	families := []string{}
 	for _, family := range sortedKeys(profile.Families) {
@@ -201,7 +220,9 @@ func entryPoints(name string, byOwner map[string][]MatchedMember, profile Profil
 	entries := []MatchedMember{}
 	for _, owner := range creationTypes {
 		for _, member := range byOwner[owner] {
-			if member.Kind == "constructor" || isFactory(member.Member, name, profile, inventory) || member.Static && slices.Contains(explicit.Methods, member.Name) {
+			listed := slices.Contains(explicit.Methods, member.Name) && (member.Static || explicit.MethodsOnly)
+			creation := member.Kind == "constructor" || isFactory(member.Member, name, profile, inventory)
+			if listed || creation && !explicit.MethodsOnly {
 				entries = append(entries, member)
 			}
 		}
@@ -217,7 +238,7 @@ func MeasureAlgorithms(inventory Inventory, members []MatchedMember, profile Pro
 	}
 	result := Algorithms{Profile: profile, Types: []Algorithm{}, Selection: []ScopeDecision{}, ByFamily: map[string]AlgorithmSummary{}, ByPackage: map[string]AlgorithmSummary{}}
 	for _, descriptor := range inventory.Types {
-		decision, families := classifyType(descriptor, profile, inventory)
+		decision, families := classifyType(descriptor, profile, inventory, len(byOwner[descriptor.Name]) > 0)
 		if decision.Status == "included" {
 			entries := entryPoints(descriptor.Name, byOwner, profile, inventory)
 			eligible := []MatchedMember{}
@@ -272,6 +293,18 @@ func MeasureAlgorithms(inventory Inventory, members []MatchedMember, profile Pro
 	}
 	result.Summary = SummarizeAlgorithms(result.Types)
 	result.Provisional = result.Unclassified > 0
+
+	// Explicit selections absent from this release are reported rather than silently dropped.
+	result.AbsentExplicitTypes = []string{}
+	present := map[string]bool{}
+	for _, descriptor := range inventory.Types {
+		present[descriptor.Name] = true
+	}
+	for _, name := range sortedKeys(profile.ExplicitTypes) {
+		if !present[name] {
+			result.AbsentExplicitTypes = append(result.AbsentExplicitTypes, name)
+		}
+	}
 	sort.Slice(result.Types, func(i, j int) bool { return result.Types[i].Name < result.Types[j].Name })
 	sort.Slice(result.Selection, func(i, j int) bool { return result.Selection[i].Name < result.Selection[j].Name })
 	return result
@@ -281,21 +314,17 @@ func BuildReport(inventory Inventory, selection Selection, profile Profile, meta
 	// Share signature evidence between the headline metric and detailed diagnostics.
 	members := Compare(inventory, selection)
 	algorithms := MeasureAlgorithms(inventory, members, profile)
+	semantics := SemanticsFor(inventory.Language)
+	if metadata != nil {
+		metadata["matchingSemantics"] = semantics
+	}
 	report := Report{
 		SchemaVersion: 1, Metadata: metadata, CoveragePercent: algorithms.Summary.RecognitionPercent,
 		Algorithms: algorithms, Gaps: Gaps{Missing: []Gap{}, Partial: []Gap{}, Review: []Gap{}, Unclassified: []ScopeDecision{}},
 		Summary: Summarize(members), ByKind: map[string]map[string]any{}, ByPackage: map[string]map[string]any{},
 		UnresolvedOwners: []string{}, Roots: selection.Roots, Rules: selection.Rules, Members: members, RuleSelection: selection,
-		Scope: map[string]any{"namespaces": inventory.Namespaces, "members": "Public constructors and methods, including inherited methods. Object methods and synthetic members omitted", "exclusions": []any{}},
-		Limitations: []string{
-			"Signature compatibility is a declaration-level estimate. Scanner and CBOM behavior remain untested.",
-			"Contextual candidates require the recorded receiver or argument flow to occur in application code.",
-			"API parameter types are erased. Caller expressions may have more specific types or unresolved values.",
-			"Method bodies, algorithm strings, constant values, and correct parameter extraction are outside this measurement.",
-			"The signature denominator includes supporting public APIs within the selected namespaces. Exclusions carry reasons.",
-			"The Java JAR adapter is the first supported inventory adapter; other ecosystems need their own adapters.",
-			"The current selection policy retains all exported rules; version-aware rule filtering is deferred.",
-		},
+		Scope:       map[string]any{"namespaces": inventory.Namespaces, "members": scopeDescription(inventory.Language), "exclusions": []any{}},
+		Limitations: limitations(inventory.Language),
 	}
 
 	// Include only missing or uncertain creation signatures in actionable gaps.
@@ -337,14 +366,64 @@ func BuildReport(inventory Inventory, selection Selection, profile Profile, meta
 	for kind, values := range byKind {
 		report.ByKind[kind] = Summarize(values)
 	}
+
+	// Owners compare in the detector's name space, including aliases and result owners.
+	m := newMatcher(inventory)
+	symbols := map[string]bool{}
+	for _, symbol := range inventory.Symbols {
+		symbols[m.ownerKey(symbol)] = true
+	}
+	for name := range inventory.Hierarchy {
+		symbols[m.ownerKey(name)] = true
+	}
 	absent := map[string]bool{}
 	for _, rule := range selection.Rules {
 		for _, owner := range rule.Owners {
-			if _, ok := inventory.Hierarchy[owner]; !ok && owner != "*" && !slices.Contains(inventory.Symbols, owner) {
+			if !m.resolved(owner, symbols) {
 				absent[owner] = true
 			}
 		}
 	}
 	report.UnresolvedOwners = sortedKeys(absent)
 	return report
+}
+
+func scopeDescription(language string) string {
+	switch language {
+	case "python":
+		return "Public classes and module functions from source and stub files, including inherited methods. Properties, private names, and dunder methods other than constructors omitted"
+	case "go":
+		return "Exported package functions, variables, and methods of exported types, including promoted methods. Struct literals are constructors with field parameters"
+	case "csharp":
+		return "Public types, constructors, and methods of public types, including inherited methods and property setters. Explicit interface implementations omitted"
+	}
+	return "Public constructors and methods, including inherited methods. Object methods and synthetic members omitted"
+}
+
+func limitations(language string) []string {
+	common := []string{
+		"Signature compatibility is a declaration-level estimate. Scanner and CBOM behavior remain untested.",
+		"Contextual candidates require the recorded receiver or argument flow to occur in application code.",
+		"Method bodies, algorithm strings, constant values, and correct parameter extraction are outside this measurement.",
+		"The signature denominator includes supporting public APIs within the selected namespaces. Exclusions carry reasons.",
+		"The current selection policy retains all exported rules; version-aware rule filtering is deferred.",
+	}
+	switch language {
+	case "python":
+		return append(common,
+			"Python types come from annotations in source and stub files without importing the package. Unannotated parameters accept any value.",
+			"The detector resolves argument types only when values are traceable, so incompatible annotations are review rather than misses.",
+			"Rules that name a function as their owner apply to methods of the function's annotated return type.")
+	case "go":
+		return append(common,
+			"Go types compare by package name and type as the detector does; import paths beyond the package name are ignored.",
+			"Go has no overloading; argument type mismatches are review because the detector accepts unresolved arguments.",
+			"Struct literal constructors match when they set any named field of the rule.")
+	case "csharp":
+		return append(common,
+			"C# rules name types without namespaces, as written in source. Distinct types with the same simple name are merged.",
+			"Rules for specific receivers match only static calls or constructors on that type name, as the detector compares receiver text.",
+			"Named and optional parameters are bound by declared parameter name; implicit conversions are not modeled.")
+	}
+	return append(common, "API parameter types are erased. Caller expressions may have more specific types or unresolved values.")
 }

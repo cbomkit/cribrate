@@ -17,9 +17,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import java.io.File;
+import java.lang.module.ModuleDescriptor;
 import java.lang.reflect.Modifier;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,8 +31,12 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.jar.JarFile;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Standard-JDK public API inventory used by the standalone CLI's Java adapter. */
 public final class LibraryApiInventory {
@@ -36,39 +44,109 @@ public final class LibraryApiInventory {
     private final List<Map<String, Object>> types = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 3) {
-            throw new IllegalArgumentException("Expected JAR, output, namespace prefixes");
+        if (args.length != 3 && args.length != 4) {
+            throw new IllegalArgumentException(
+                    "Expected JAR or jrt:<modules>, output, namespace prefixes, optional classpath");
         }
-        new LibraryApiInventory().write(Path.of(args[0]), Path.of(args[1]), args[2].split(","));
+        String classpath = args.length == 4 ? args[3] : "";
+        new LibraryApiInventory().write(args[0], Path.of(args[1]), args[2].split(","), classpath);
     }
 
-    private void write(Path artifact, Path output, String[] prefixes) throws Exception {
+    private void write(String artifact, Path output, String[] prefixes, String classpath)
+            throws Exception {
         // Read API metadata through an isolated loader for this exact artifact.
         List<Map<String, Object>> members = new ArrayList<>();
         List<String> classNames;
         String artifactVersion = null;
-        try (var jar = new JarFile(artifact.toFile(), true, JarFile.OPEN_READ, Runtime.version());
-                var loader = new URLClassLoader(new URL[] {artifact.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
-            if (jar.getManifest() != null) {
-                artifactVersion =
-                        jar.getManifest().getMainAttributes().getValue("Implementation-Version");
-                if (artifactVersion == null) {
-                    artifactVersion =
-                            jar.getManifest().getMainAttributes().getValue("Bundle-Version");
+        if (artifact.startsWith("jrt:")) {
+            // JDK modules are inspected in the running runtime, limited to exported packages.
+            Set<String> exported = new TreeSet<>();
+            List<String> names = new ArrayList<>();
+            var jrt = FileSystems.getFileSystem(URI.create("jrt:/"));
+            for (String moduleName : artifact.substring(4).split(",")) {
+                var module =
+                        ModuleLayer.boot()
+                                .findModule(moduleName)
+                                .orElseThrow(() ->
+                                        new IllegalArgumentException(
+                                                "JDK module " + moduleName + " is unavailable"));
+                module.getDescriptor().exports().stream()
+                        .filter(export -> !export.isQualified())
+                        .map(ModuleDescriptor.Exports::source)
+                        .forEach(exported::add);
+                Path root = jrt.getPath("modules", moduleName);
+                try (Stream<Path> files = Files.walk(root)) {
+                    files.map(path -> root.relativize(path).toString())
+                            .filter(name ->
+                                    name.endsWith(".class") && !name.equals("module-info.class"))
+                            .map(name -> name.substring(0, name.length() - 6).replace('/', '.'))
+                            .forEach(names::add);
                 }
             }
-            classNames =
-                    jar.versionedStream()
-                            .map(entry -> entry.getName())
-                            .filter(name ->
-                                    name.endsWith(".class") && !name.startsWith("META-INF/"))
-                            .map(name -> name.substring(0, name.length() - 6).replace('/', '.'))
-                            .sorted()
-                            .distinct()
-                            .toList();
+            classNames = names.stream().sorted().distinct().toList();
+            artifactVersion =
+                    Runtime.version().version().stream()
+                            .map(String::valueOf)
+                            .collect(Collectors.joining("."));
             for (String name : classNames) {
-                if (Arrays.stream(prefixes).anyMatch(name::startsWith)) {
-                    exportType(Class.forName(name, false, loader), members);
+                int separator = name.lastIndexOf('.');
+                String pkg = separator < 0 ? "" : name.substring(0, separator);
+                if (exported.contains(pkg) && Arrays.stream(prefixes).anyMatch(name::startsWith)) {
+                    exportType(Class.forName(name, false, ClassLoader.getPlatformClassLoader()), members);
+                }
+            }
+        } else {
+            Path jarPath = Path.of(artifact);
+            List<URL> urls = new ArrayList<>();
+            urls.add(jarPath.toUri().toURL());
+            for (String entry : classpath.split(File.pathSeparator)) {
+                if (!entry.isEmpty()) {
+                    urls.add(Path.of(entry).toUri().toURL());
+                }
+            }
+            try (var jar = new JarFile(jarPath.toFile(), true, JarFile.OPEN_READ, Runtime.version());
+                    var loader =
+                            new URLClassLoader(
+                                    urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
+                if (jar.getManifest() != null) {
+                    artifactVersion =
+                            jar.getManifest().getMainAttributes().getValue("Implementation-Version");
+                    if (artifactVersion == null) {
+                        artifactVersion =
+                                jar.getManifest().getMainAttributes().getValue("Bundle-Version");
+                    }
+                }
+                // Maven embeds the release in pom.properties when the manifest omits it.
+                if (artifactVersion == null) {
+                    var poms =
+                            jar.stream()
+                                    .filter(entry ->
+                                            entry.getName().startsWith("META-INF/maven/")
+                                                    && entry.getName().endsWith("/pom.properties"))
+                                    .toList();
+                    if (poms.size() == 1) {
+                        var properties = new java.util.Properties();
+                        try (var input = jar.getInputStream(poms.get(0))) {
+                            properties.load(input);
+                        }
+                        artifactVersion = properties.getProperty("version");
+                    }
+                }
+                classNames =
+                        jar.versionedStream()
+                                .map(entry -> entry.getName())
+                                .filter(name ->
+                                        name.endsWith(".class")
+                                                && !name.startsWith("META-INF/")
+                                                && !name.endsWith("module-info.class"))
+                                .map(name -> name.substring(0, name.length() - 6).replace('/', '.'))
+                                .sorted()
+                                .distinct()
+                                .toList();
+                for (String name : classNames) {
+                    if (Arrays.stream(prefixes).anyMatch(name::startsWith)) {
+                        exportType(Class.forName(name, false, loader), members);
+                    }
                 }
             }
         }
@@ -77,6 +155,7 @@ public final class LibraryApiInventory {
         Map<String, Object> inventory = new LinkedHashMap<>();
         inventory.put("artifactVersion", artifactVersion);
         inventory.put("javaVersion", System.getProperty("java.version"));
+        inventory.put("javaHome", System.getProperty("java.home"));
         inventory.put("classes", classNames);
         inventory.put("hierarchy", hierarchy);
         inventory.put("members", members);
@@ -189,6 +268,7 @@ public final class LibraryApiInventory {
         for (Class<?> argument : arguments) {
             recordHierarchy(argument);
         }
+        recordHierarchy(declaredBy);
         Map<String, Object> member = new LinkedHashMap<>();
         member.put("owner", owner.getTypeName());
         member.put("declaredBy", declaredBy.getTypeName());

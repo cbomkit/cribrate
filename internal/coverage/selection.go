@@ -20,6 +20,23 @@ func LibraryFor(manifest Manifest, id string) (Library, error) {
 	return Library{}, fmt.Errorf("requested library differs from manifest libraries; available IDs: %s", strings.Join(available, ", "))
 }
 
+// ProfileLibrary applies a profile's acquisition overrides to the manifest's descriptor.
+// A detector library group, such as auth, can span artifacts that profiles measure separately.
+func ProfileLibrary(manifest Manifest, profile Profile) (Library, error) {
+	library, err := LibraryFor(manifest, profile.Library)
+	if err != nil {
+		return Library{}, err
+	}
+	if profile.Adapter != "" {
+		library.Adapter = profile.Adapter
+	}
+	if profile.Artifact != nil {
+		artifact := *profile.Artifact
+		library.Artifact = &artifact
+	}
+	return library, nil
+}
+
 // SelectRules is the policy boundary for future @LibraryVersions integration.
 // Today every dependency reachable from the selected library roots is retained.
 func SelectRules(manifest Manifest, id, version string) (Selection, error) {

@@ -182,14 +182,24 @@ func validateInventory(inventory Inventory) error {
 		if !types[member.Owner] {
 			return fmt.Errorf("inventory member has unknown public owner %s", member.Owner)
 		}
+		if member.ParameterDetails != nil && len(member.ParameterDetails) != len(member.Parameters) {
+			return fmt.Errorf("inventory member %s has misaligned parameter details", Signature(member))
+		}
 		references := append([]string{member.DeclaredBy}, member.Parameters...)
 		if member.ReturnType != "" {
 			references = append(references, member.ReturnType)
 		}
 		for _, name := range references {
-			if _, ok := inventory.Hierarchy[name]; !ok {
-				return fmt.Errorf("inventory callable type missing from hierarchy: %s", name)
+			for _, alternative := range Alternatives(name) {
+				if _, ok := inventory.Hierarchy[alternative]; !ok {
+					return fmt.Errorf("inventory callable type missing from hierarchy: %s", alternative)
+				}
 			}
+		}
+	}
+	for alias, target := range inventory.Aliases {
+		if _, ok := inventory.Hierarchy[target]; !ok && !types[target] {
+			return fmt.Errorf("inventory alias %s targets unknown symbol %s", alias, target)
 		}
 	}
 

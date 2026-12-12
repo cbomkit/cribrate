@@ -36,6 +36,9 @@ func newMeasureCommand() *cobra.Command {
 			if report.Algorithms.Provisional {
 				fmt.Fprintf(command.ErrOrStderr(), "Scope is provisional: %d types need classification\n", report.Algorithms.Unclassified)
 			}
+			if absent := len(report.Algorithms.AbsentExplicitTypes); absent > 0 {
+				fmt.Fprintf(command.ErrOrStderr(), "%d profile types are absent from this release and were not scored\n", absent)
+			}
 			return nil
 		},
 	}
@@ -47,10 +50,13 @@ func newMeasureCommand() *cobra.Command {
 	flags.StringVar(&options.Profile, "profile", "", "Library scope profile (required)")
 	flags.StringVar(&options.Version, "version", "", "Exact library release (required)")
 	flags.StringVar(&options.Output, "output", "", "Coverage JSON destination (required)")
-	flags.StringVar(&options.Jar, "jar", "", "Use an existing local Java artifact")
+	flags.StringVar(&options.Artifact, "artifact", "", "Use a local artifact: JAR, wheel, sdist, Go module zip or source tree, .nupkg, or JDK home")
+	flags.StringVar(&options.Artifact, "jar", "", "Alias of --artifact for Java JARs")
 	flags.StringVar(&options.Cache, "cache", filepath.Join(home, ".cache", "cbomkit-coverage"), "Artifact cache")
-	flags.StringVar(&options.Inventory, "inventory", "", "Reuse an inventory verified against --jar")
+	flags.StringVar(&options.Inventory, "inventory", "", "Reuse an inventory verified against --artifact")
 	flags.StringVar(&options.SaveInventory, "save-inventory", "", "Save versioned API metadata")
+	_ = flags.MarkHidden("jar")
+	command.MarkFlagsMutuallyExclusive("artifact", "jar")
 	for _, name := range []string{"rules", "profile", "version", "output"} {
 		_ = command.MarkFlagRequired(name)
 	}

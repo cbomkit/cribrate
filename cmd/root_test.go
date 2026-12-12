@@ -32,10 +32,10 @@ func commandFixture(t *testing.T) (app.Options, []string) {
 	// Pair the checksum-bound inventory with its fixture artifact and output paths.
 	options := app.Options{
 		Rules: filepath.Join(root, "rule-manifest.json"), Profile: filepath.Join(root, "scope-profile.json"),
-		Inventory: filepath.Join(root, "api-inventory.json"), Jar: filepath.Join(root, "fixture.jar"), Version: "1.81",
+		Inventory: filepath.Join(root, "api-inventory.json"), Artifact: filepath.Join(root, "fixture.jar"), Version: "1.81",
 		Output: filepath.Join(root, "report.json"), SaveInventory: filepath.Join(root, "saved-api.json"),
 	}
-	if err := os.WriteFile(options.Jar, []byte("fixture artifact"), 0600); err != nil {
+	if err := os.WriteFile(options.Artifact, []byte("fixture artifact"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	return options, measureArgs(options)
@@ -79,7 +79,7 @@ func TestInvalidRequestsPublishNoReport(t *testing.T) {
 		{"same destinations", func(t *testing.T, o *app.Options) { o.SaveInventory = o.Output }, "destinations must be different"},
 		{"invalid profile before acquisition", func(t *testing.T, o *app.Options) {
 			writeBytes(t, o.Profile, []byte("{}"))
-			o.Jar = "absent.jar"
+			o.Artifact = "absent.jar"
 		}, "scope-profile"},
 		{"profile scope omitted from inventory", func(t *testing.T, o *app.Options) {
 			mutateDocument(t, o.Profile, func(d map[string]any) {
@@ -87,10 +87,10 @@ func TestInvalidRequestsPublishNoReport(t *testing.T) {
 				d["inventoryPackages"] = []any{map[string]any{"name": "example", "recursive": true}}
 			})
 		}, "does not cover profile package"},
-		{"checksum mismatch", func(t *testing.T, o *app.Options) { writeBytes(t, o.Jar, []byte("changed artifact")) }, "checksum does not match"},
-		{"wrong version", func(t *testing.T, o *app.Options) { o.Version = "1.82" }, "version differs"},
+		{"checksum mismatch", func(t *testing.T, o *app.Options) { writeBytes(t, o.Artifact, []byte("changed artifact")) }, "checksum does not match"},
+		{"wrong version", func(t *testing.T, o *app.Options) { o.Version = "1.82" }, "differs from the requested version"},
 		{"qualified version", func(t *testing.T, o *app.Options) { o.Version = "1.81-rc1" }, "numeric library version"},
-		{"inventory without original jar", func(t *testing.T, o *app.Options) { o.Jar = "" }, "requires the original --jar"},
+		{"inventory without original jar", func(t *testing.T, o *app.Options) { o.Artifact = "" }, "requires the original --artifact"},
 		{"wrong library", func(t *testing.T, o *app.Options) {
 			mutateDocument(t, o.Inventory, func(d map[string]any) { d["library"].(map[string]any)["id"] = "other" })
 		}, "inventory library differs"},
@@ -102,10 +102,10 @@ func TestInvalidRequestsPublishNoReport(t *testing.T) {
 		}, "api-inventory"},
 		{"unsupported adapter version", func(t *testing.T, o *app.Options) {
 			mutateDocument(t, o.Inventory, func(d map[string]any) { d["adapter"].(map[string]any)["version"] = "2" })
-		}, "supported Java adapter v1"},
+		}, "supported java adapter v1"},
 		{"wrong inventory language", func(t *testing.T, o *app.Options) {
 			mutateDocument(t, o.Inventory, func(d map[string]any) { d["language"] = "python" })
-		}, "supported Java adapter v1"},
+		}, "supported java adapter v1"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -249,5 +249,5 @@ func writeBytes(t *testing.T, path string, data []byte) {
 }
 
 func measureArgs(options app.Options) []string {
-	return []string{"measure", "--rules", options.Rules, "--profile", options.Profile, "--version", options.Version, "--jar", options.Jar, "--inventory", options.Inventory, "--output", options.Output, "--save-inventory", options.SaveInventory}
+	return []string{"measure", "--rules", options.Rules, "--profile", options.Profile, "--version", options.Version, "--artifact", options.Artifact, "--inventory", options.Inventory, "--output", options.Output, "--save-inventory", options.SaveInventory}
 }

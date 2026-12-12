@@ -7,24 +7,48 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
+	csharpadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/csharp"
+	goadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/golang"
 	javaadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/java"
+	pythonadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/python"
 	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
 )
 
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 type Options struct {
 	Rules         string
 	Profile       string
 	Version       string
 	Output        string
-	Jar           string
+	Artifact      string
 	Cache         string
 	Inventory     string
 	SaveInventory string
+}
+
+// Adapters lists the built-in ecosystem adapters by the manifest's adapter name.
+func Adapters() map[string]adapter.Adapter {
+	return map[string]adapter.Adapter{
+		"java":   javaadapter.Adapter{},
+		"python": pythonadapter.Adapter{},
+		"go":     goadapter.Adapter{},
+		"csharp": csharpadapter.Adapter{},
+	}
+}
+
+func AdapterNames() []string {
+	names := []string{}
+	for name := range Adapters() {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Report, error) {
@@ -54,12 +78,12 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 	if err != nil {
 		return coverage.Report{}, err
 	}
-	library, err := coverage.LibraryFor(manifest, profile.Library)
+	library, err := coverage.ProfileLibrary(manifest, profile)
 	if err != nil {
 		return coverage.Report{}, err
 	}
 	if profile.Language != manifest.Language {
-		return coverage.Report{}, fmt.Errorf("profile language must match the rule manifest")
+		return coverage.Report{}, fmt.Errorf("profile language %q must match the rule manifest language %q", profile.Language, manifest.Language)
 	}
 	selected, err := coverage.SelectRules(manifest, library.ID, options.Version)
 	if err != nil {
@@ -67,12 +91,9 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 	}
 
 	// Ecosystem inspection is the only replaceable step in the measurement pipeline.
-	var inspector adapter.Adapter
-	switch library.Adapter {
-	case "java":
-		inspector = javaadapter.Adapter{}
-	default:
-		return coverage.Report{}, fmt.Errorf("unsupported ecosystem adapter %q; currently available: java", library.Adapter)
+	inspector, ok := Adapters()[library.Adapter]
+	if !ok {
+		return coverage.Report{}, fmt.Errorf("unsupported ecosystem adapter %q; currently available: %s", library.Adapter, strings.Join(AdapterNames(), ", "))
 	}
 	namespaces := profile.InventoryPackages
 	if namespaces == nil {
@@ -80,7 +101,7 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 	}
 	inventory, err := inspector.Inventory(ctx, adapter.Request{
 		Library: library, Language: manifest.Language, Version: options.Version, Namespaces: namespaces,
-		ArtifactPath: options.Jar, CacheDirectory: options.Cache, InventoryPath: options.Inventory, Log: log,
+		ArtifactPath: options.Artifact, CacheDirectory: options.Cache, InventoryPath: options.Inventory, Log: log,
 	})
 	if err != nil {
 		return coverage.Report{}, err
@@ -97,8 +118,11 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 	metadata := map[string]any{
 		"toolVersion": Version, "library": library, "version": options.Version, "detector": manifest.Detector,
 		"generatedAt": time.Now().UTC().Format(time.RFC3339Nano), "artifactSha256": inventory.ArtifactSHA256,
-		"inventoryJavaVersion": inventory.Runtime.Version, "inventoryRuntime": inventory.Runtime,
-		"inventoryAdapter": inventory.Adapter, "ruleManifestSha256": coverage.SHA256(ruleBytes), "profileSha256": coverage.SHA256(profileBytes),
+		"inventoryRuntime": inventory.Runtime, "inventoryAdapter": inventory.Adapter,
+		"ruleManifestSha256": coverage.SHA256(ruleBytes), "profileSha256": coverage.SHA256(profileBytes),
+	}
+	if inventory.Language == "java" {
+		metadata["inventoryJavaVersion"] = inventory.Runtime.Version
 	}
 	report := coverage.BuildReport(inventory, selected, profile, metadata)
 	if options.SaveInventory != "" {
