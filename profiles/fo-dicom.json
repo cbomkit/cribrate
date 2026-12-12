@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "name": "fo-dicom network TLS entry points",
   "reviewedVersions": ["5.2.6"],
-  "library": "platform",
+  "library": "fo-dicom",
   "language": "csharp",
   "artifact": {
     "ecosystem": "nuget",

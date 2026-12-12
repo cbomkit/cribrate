@@ -123,11 +123,19 @@ a selected rule, so a rule reached only through deselected rules is dropped. The
 report's `ruleSelection` records the selected and dropped counts, with dropped
 rules per rule set, and stderr summarizes them.
 
-`library: "platform"` selects only untagged rule sets: the JDK, Go standard
-library, and .NET rules, and C# libraries whose rule sets are not tagged yet. A
-library becomes version-aware when its rule sets are tagged and the manifest is
-re-exported; only its profile's `library` changes. A profile naming a library no rule set is tagged with is
+`library: "platform"` selects only untagged rule sets: the APIs a runtime or
+platform provides, which the engine runs under every selection. These are the
+JDK (JCA, JSSE, SecureRandom), the Go standard library, the .NET base class
+library, and Windows Schannel. Every other library is tagged in all four
+language modules. A profile naming a library no rule set is tagged with is
 rejected, listing the known ids.
+
+| Language | Tagged libraries | Platform rules |
+| --- | --- | --- |
+| Java | `bcprov`, `dcm4che`, `spring-security`, `pac4j`, `java-jwt`, `jjwt`, `nimbus-jose-jwt`, `oauth2-oidc-sdk`, `opensaml` | JCA, JSSE, SecureRandom, Servlet, JAX-RS |
+| Python | `cryptography` | none |
+| Go | `golang.org/x/crypto` | standard library |
+| C# | `mailkit`, `npgsql`, `fo-dicom`, `openssl` | .NET base class library, Schannel |
 
 ## Included profiles
 
@@ -146,9 +154,9 @@ rejected, listing the known ids.
 | `go-x-crypto.json` | go | `golang.org/x/crypto` | `golang.org/x/crypto` | `v0.45.0` |
 | `dotnet-crypto.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
 | `dotnet-tls.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
-| `mailkit.json` | csharp | `platform` | NuGet `MailKit` | `4.8.0` |
-| `npgsql.json` | csharp | `platform` | NuGet `Npgsql` | `10.0.0` |
-| `fo-dicom.json` | csharp | `platform` | NuGet `fo-dicom` | `5.2.6` |
+| `mailkit.json` | csharp | `mailkit` | NuGet `MailKit` | `4.8.0` |
+| `npgsql.json` | csharp | `npgsql` | NuGet `Npgsql` | `10.0.0` |
+| `fo-dicom.json` | csharp | `fo-dicom` | NuGet `fo-dicom` | `5.2.6` |
 
 Profiles declare their artifact, since a library's rules and artifacts do not map
 one to one: the JCA, JSSE, and SecureRandom rules are platform rules measured
@@ -157,13 +165,13 @@ against JDK modules, and the Go rules span the standard library and
 `--artifact` with a JDK home), so `--version 21` must match it.
 
 The `jca`, `ssl`, and `random` profiles select the same platform rules and differ
-only in scope, as do the .NET profiles. The C# library profiles (MailKit, Npgsql,
-fo-dicom) use `platform` until their rule sets are tagged.
+only in scope, as do the `dotnet-crypto` and `dotnet-tls` profiles.
 
-The C# `openssl` and `schannel` groups detect native APIs, OpenSSL's C functions
-and the Windows SSPI, called through P/Invoke with wildcard receivers. They have
-no managed artifact to inspect. Measure them with a hand-written inventory
-supplied through `--inventory` and `--artifact`.
+The C# OpenSSL and Schannel rules detect native APIs, OpenSSL's C functions and
+the Windows SSPI, called through P/Invoke with wildcard receivers. They have no
+managed artifact to inspect. Measure them with a hand-written inventory supplied
+through `--inventory` and `--artifact`, using `library: "openssl"` for OpenSSL and
+`library: "platform"` for Schannel.
 
 Starter profiles are reviewed selections. New public types appear as unclassified
 until a profile classifies them, which makes the scope provisional. Each profile

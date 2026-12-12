@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "name": "Npgsql transport security configuration",
   "reviewedVersions": ["10.0.0"],
-  "library": "platform",
+  "library": "npgsql",
   "language": "csharp",
   "artifact": {
     "ecosystem": "nuget",
