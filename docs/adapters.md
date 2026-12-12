@@ -25,9 +25,9 @@ type Adapter interface {
 
 The request includes the library descriptor, language, requested version,
 inventory namespaces, optional local artifact, artifact cache, optional saved
-inventory, and diagnostic writer. The descriptor comes from the rule manifest,
-with `adapter` and `artifact` overridden by the scope profile when it declares
-them. Inventory namespaces come from the profile's package decisions that apply
+inventory, and diagnostic writer. The descriptor comes from the scope profile: its
+`library` id, its `artifact`, and its `adapter`, which defaults to the manifest
+language. Inventory namespaces come from the profile's package decisions that apply
 to the requested version; decisions bounded to other releases with `since` and
 `until` are dropped before the adapter runs. Cancellation must stop downloads and
 helper processes. Diagnostics go to the writer; stdout belongs to CLI results.
@@ -141,10 +141,10 @@ PyPI SHA-256 digests, Go module zip layout, Go release `VERSION`, and NuGet
 
 ## Profile-declared artifacts
 
-Detector library groups do not always correspond to one artifact. `gocrypto`
-covers the Go standard library and `golang.org/x/crypto`; `auth` spans several
-JWT and SAML SDKs; `jca`, `ssl`, and `random` are JDK modules. A profile's
-`artifact` declares which artifact it measures, overriding the manifest:
+Detector libraries do not always correspond to one artifact. The Go rules cover
+the standard library and `golang.org/x/crypto`, and the JCA, JSSE, and
+SecureRandom platform rules target JDK modules. A profile's `artifact` declares
+which artifact it measures:
 
 ```json
 "artifact": {

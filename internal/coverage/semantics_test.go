@@ -252,23 +252,3 @@ func TestExplicitSelectionAndModules(t *testing.T) {
 		t.Fatalf("absent explicit types: %v", result.Drift.AbsentExplicitTypes)
 	}
 }
-
-func TestProfileLibraryOverrides(t *testing.T) {
-	manifest := Manifest{Libraries: []Library{{ID: "auth", Adapter: "java", Artifact: nil}}}
-	profile := Profile{Library: "auth", Artifact: &Artifact{Ecosystem: "maven", Coordinates: "com.example:jwt"}}
-	library, err := ProfileLibrary(manifest, profile)
-	if err != nil || library.Adapter != "java" || library.Artifact.Coordinates != "com.example:jwt" {
-		t.Fatalf("artifact override: %+v %v", library, err)
-	}
-	profile.Adapter = "python"
-	if library, _ := ProfileLibrary(manifest, profile); library.Adapter != "python" {
-		t.Fatalf("adapter override: %+v", library)
-	}
-	if manifest.Libraries[0].Artifact != nil {
-		t.Fatal("override mutated the manifest")
-	}
-	profile.Library = "absent"
-	if _, err := ProfileLibrary(manifest, profile); err == nil {
-		t.Fatal("unknown library accepted")
-	}
-}

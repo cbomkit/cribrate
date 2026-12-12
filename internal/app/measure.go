@@ -57,6 +57,7 @@ type inspection struct {
 	profile      coverage.Profile
 	resolved     coverage.Profile
 	library      coverage.Library
+	selection    coverage.Selection
 	inventory    coverage.Inventory
 	ruleBytes    []byte
 	profileBytes []byte
@@ -90,6 +91,12 @@ func inspect(ctx context.Context, options Options, log io.Writer) (inspection, e
 	}
 	if result.profile.Language != result.manifest.Language {
 		return inspection{}, fmt.Errorf("profile language %q must match the rule manifest language %q", result.profile.Language, result.manifest.Language)
+	}
+
+	// Select the rules the engine runs for this release before acquiring the artifact.
+	result.selection, err = coverage.SelectRules(result.manifest, result.library.ID, options.Version)
+	if err != nil {
+		return inspection{}, err
 	}
 
 	// Decisions bounded to other releases neither scope inspection nor enter scoring.
@@ -143,10 +150,7 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 	if err != nil {
 		return coverage.Report{}, err
 	}
-	selected, err := coverage.SelectRules(inspected.manifest, inspected.library.ID, options.Version)
-	if err != nil {
-		return coverage.Report{}, err
-	}
+	selected := inspected.selection
 
 	// Attribute results to the exact inputs, adapter, and runtime before publishing.
 	inventory := inspected.inventory

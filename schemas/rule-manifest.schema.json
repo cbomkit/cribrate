@@ -12,7 +12,7 @@
       "minLength": 1
     },
     "library": {
-      "$ref": "#/$defs/library"
+      "description": "Bundle-based library catalogue written by the exporter; ignored, as rule selection uses rule-set tags"
     },
     "detector": {
       "type": "object",
@@ -75,19 +75,11 @@
     },
     "libraries": {
       "type": "array",
-      "items": {
-        "$ref": "#/$defs/library"
-      }
+      "description": "Bundle-based library catalogue written by the exporter; ignored, as rule selection uses rule-set tags"
     },
     "libraryRoots": {
       "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
+      "description": "Bundle-based library catalogue written by the exporter; ignored, as rule selection uses rule-set tags"
     }
   },
   "required": [
@@ -184,7 +176,7 @@
         },
         "bundle": {
           "type": "string",
-          "minLength": 1
+          "description": "Detector bundle; informational, not used for selection"
         },
         "context": {
           "type": "string",
@@ -201,10 +193,9 @@
           }
         },
         "declaringRuleSet": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string",
+          "minLength": 1,
+          "description": "Rule set that declares the rule, as reported by RuleSets.declaringRuleSet; its tag selects the rule"
         }
       },
       "required": [
@@ -215,7 +206,8 @@
         "argumentMode",
         "parameters",
         "namedParameters",
-        "children"
+        "children",
+        "declaringRuleSet"
       ],
       "additionalProperties": false
     },
@@ -223,24 +215,22 @@
       "type": "object",
       "properties": {
         "library": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string",
+          "minLength": 1
         },
         "since": {
           "type": [
             "string",
             "null"
           ],
-          "pattern": "^[0-9]+(\\.[0-9]+)*$"
+          "pattern": "^v?[0-9]+(\\.[0-9]+)*$"
         },
         "until": {
           "type": [
             "string",
             "null"
           ],
-          "pattern": "^[0-9]+(\\.[0-9]+)*$"
+          "pattern": "^v?[0-9]+(\\.[0-9]+)*$"
         },
         "note": {
           "type": "string"
@@ -253,90 +243,7 @@
         "note"
       ],
       "additionalProperties": false,
-      "description": "Reserved library annotation metadata. Bounds are half-open [since, until); null bounds are open. A missing annotation applies to all versions. The initial selection policy retains all rules."
-    },
-    "library": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "adapter": {
-          "type": "string",
-          "minLength": 1
-        },
-        "artifact": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "ecosystem": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "coordinates": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "ecosystem",
-                "coordinates"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "bundles": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
-      },
-      "required": [
-        "id",
-        "adapter",
-        "artifact"
-      ],
-      "additionalProperties": false
+      "description": "@LibraryVersions tag of a rule set: the engine runs the set's rules only for its library within the half-open range [since, until); null bounds are open. Sets without versions are platform sets and run for every selection."
     }
-  },
-  "oneOf": [
-    {
-      "required": [
-        "library"
-      ],
-      "not": {
-        "anyOf": [
-          {
-            "required": [
-              "libraries"
-            ]
-          },
-          {
-            "required": [
-              "libraryRoots"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "required": [
-        "libraries",
-        "libraryRoots"
-      ],
-      "not": {
-        "required": [
-          "library"
-        ]
-      }
-    }
-  ]
+  }
 }

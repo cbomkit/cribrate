@@ -13,7 +13,8 @@
     },
     "library": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "@LibraryVersions id of the measured library, which selects the rule sets the engine runs for it, or \"platform\" for untagged rule sets only"
     },
     "language": {
       "type": "string",
@@ -30,7 +31,7 @@
     },
     "artifact": {
       "type": "object",
-      "description": "Overrides the manifest library's artifact so one detector library group can be measured per artifact",
+      "description": "Library artifact the profile measures: its ecosystem and coordinates, plus optional acquisition hints",
       "properties": {
         "ecosystem": {
           "enum": [
@@ -386,6 +387,7 @@
     "name",
     "library",
     "language",
+    "artifact",
     "packages",
     "families",
     "explicitTypes",

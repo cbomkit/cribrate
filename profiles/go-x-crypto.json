@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "name": "golang.org/x/crypto primitives",
   "reviewedVersions": ["v0.45.0"],
-  "library": "gocrypto",
+  "library": "platform",
   "language": "go",
   "artifact": {
     "ecosystem": "go",

@@ -43,12 +43,29 @@ func TestManifestContract(t *testing.T) {
 		{"duplicate rule", func(d map[string]any) { rules := d["rules"].([]any); d["rules"] = append(rules, rules[0]) }, "duplicate rule IDs"},
 		{"duplicate set", func(d map[string]any) { sets := d["ruleSets"].([]any); d["ruleSets"] = append(sets, sets[0]) }, "duplicate rule-set IDs"},
 		{"unknown declaring set", func(d map[string]any) { d["rules"].([]any)[0].(map[string]any)["declaringRuleSet"] = "Absent" }, "unknown declaring rule set"},
-		{"future version metadata", func(d map[string]any) {
-			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "9.0", "until": nil, "note": "future"}
+		{"missing declaring set", func(d map[string]any) { delete(d["rules"].([]any)[0].(map[string]any), "declaringRuleSet") }, "re-export with a sonar-cryptography"},
+		{"one rule without declaring set", func(d map[string]any) {
+			rules := d["rules"].([]any)
+			extra := map[string]any{"id": "extra", "owners": []string{"*"}, "names": []string{"init"}, "exactOwner": false, "argumentMode": "any", "parameters": []any{}, "namedParameters": false, "children": []string{}}
+			d["rules"] = append(rules, extra)
+		}, "rule-manifest"},
+		{"platform set", func(d map[string]any) { delete(d["ruleSets"].([]any)[0].(map[string]any), "versions") }, ""},
+		{"go-style bound", func(d map[string]any) {
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "v0.31.0", "until": nil, "note": ""}
 		}, ""},
 		{"qualified version rejected", func(d map[string]any) {
-			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "1.81-rc1", "until": nil, "note": "future"}
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "1.81-rc1", "until": nil, "note": ""}
 		}, "rule-manifest"},
+		{"inverted range rejected", func(d map[string]any) {
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "2.0", "until": "1.0", "note": ""}
+		}, "must precede"},
+		{"reserved library id", func(d map[string]any) {
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "platform", "since": nil, "until": nil, "note": ""}
+		}, "reserved library id"},
+		{"bundle catalogue ignored", func(d map[string]any) {
+			d["libraries"] = []any{map[string]any{"id": "bundle", "adapter": "java", "artifact": nil, "bundles": []string{"Bc"}}}
+			d["libraryRoots"] = map[string]any{"bundle": []string{"constructor"}}
+		}, ""},
 		{"unknown schema field", func(d map[string]any) { d["typo"] = true }, "rule-manifest"},
 	}
 	for _, test := range tests {
@@ -59,96 +76,98 @@ func TestManifestContract(t *testing.T) {
 			if test.errorContains == "" && err != nil || test.errorContains != "" && (err == nil || !strings.Contains(err.Error(), test.errorContains)) {
 				t.Fatalf("unexpected validation error: %v", err)
 			}
-
-			// Reserved annotation metadata must not activate version filtering during this port.
-			if test.errorContains == "" {
-				data, _ := json.Marshal(document)
-				var manifest Manifest
-				if err := json.Unmarshal(data, &manifest); err != nil {
-					t.Fatal(err)
-				}
-				selected, err := SelectRules(manifest, "example", "1.81")
-				if err != nil || len(selected.Rules) != 1 || selected.VersionAware {
-					t.Fatalf("annotation changed current selection policy: %+v, %v", selected, err)
-				}
-			}
 		})
 	}
 }
 
-func moduleFixture(t *testing.T) map[string]any {
-	document := fixtureDocument(t, "rule-manifest")
-	library := document["library"]
-	delete(document, "library")
-	document["libraries"] = []any{library, map[string]any{"id": "other", "adapter": "java", "artifact": nil}}
-	document["roots"] = []string{"constructor", "other-root"}
-	document["libraryRoots"] = map[string]any{"example": []string{"constructor"}, "other": []string{"other-root"}}
-	root := document["rules"].([]any)[0].(map[string]any)
-	root["children"] = []string{"receiver-helper"}
-	root["parameters"] = []any{map[string]any{"type": "*", "exact": false, "children": []string{"parameter-helper"}}}
-	rules := []any{root}
-	for _, id := range []string{"other-root", "receiver-helper", "parameter-helper"} {
-		rules = append(rules, declaration(id, "*", "<init>"))
+// taggedFixture builds a module whose roots belong to three rule sets: a platform set,
+// a bounded set of "example", and a set of another library. A helper rule declared by
+// the bounded set is reachable both from the platform root and from the example root.
+func taggedFixture() Manifest {
+	set := func(id string, versions *LibraryTag) RuleSet { return RuleSet{ID: id, Versions: versions} }
+	text := func(value string) *string { return &value }
+	rule := func(id, declaring string, children ...string) Rule {
+		value := declaration(id, "*", "<init>")
+		value.DeclaringRuleSet, value.Children = text(declaring), children
+		return value
 	}
-	helper := rules[2].(Rule)
-	helper.Children, helper.Bundle = []string{"constructor"}, "Other"
-	rules[2] = helper
-	document["rules"] = rules
-	return document
+	platform := rule("platform-root", "Platform", "bounded-helper")
+	bounded := rule("bounded-root", "Example184", "bounded-helper")
+	bounded.Parameters = []Parameter{{Type: "*", Children: []string{"parameter-helper"}}}
+	return Manifest{
+		SchemaVersion: 1, Language: "java", Roots: []string{"platform-root", "bounded-root", "other-root"},
+		RuleSets: []RuleSet{
+			set("Platform", nil),
+			set("Example184", &LibraryTag{Library: text("example"), Since: text("1.84"), Note: "added"}),
+			set("Other", &LibraryTag{Library: text("other")}),
+		},
+		Rules: []Rule{platform, bounded, rule("other-root", "Other"), rule("bounded-helper", "Example184"), rule("parameter-helper", "Platform")},
+	}
 }
 
-func TestModuleSelectionAndMapping(t *testing.T) {
+func ruleIDs(selection Selection) []string {
+	ids := []string{}
+	for _, rule := range selection.Rules {
+		ids = append(ids, rule.ID)
+	}
+	return ids
+}
+
+func TestTagSelection(t *testing.T) {
+	manifest := taggedFixture()
 	tests := []struct {
-		name   string
-		change func(map[string]any)
-		want   string
+		library, version string
+		rules, roots     []string
+		dropped          map[string]int
 	}{
-		{"valid", func(d map[string]any) {}, ""},
-		{"unmapped root", func(d map[string]any) { d["libraryRoots"].(map[string]any)["other"] = []string{} }, "every module root"},
-		{"helper promoted to root", func(d map[string]any) { d["libraryRoots"].(map[string]any)["other"] = []string{"receiver-helper"} }, "declared module roots"},
-		{"duplicate libraries", func(d map[string]any) {
-			libraries := d["libraries"].([]any)
-			d["libraries"] = append(libraries, libraries[0])
-		}, "duplicate library IDs"},
-		{"shared root", func(d map[string]any) {
-			d["libraryRoots"].(map[string]any)["other"] = []string{"other-root", "constructor"}
-		}, "exactly one library"},
-		{"unknown library mapping", func(d map[string]any) { d["libraryRoots"].(map[string]any)["unknown"] = []string{} }, "match the declared libraries"},
+		// In range: platform and bounded rules run; other libraries never run.
+		{"example", "1.85", []string{"platform-root", "bounded-root", "bounded-helper", "parameter-helper"}, []string{"platform-root", "bounded-root"}, map[string]int{"Other": 1}},
+		// Below the range: the bounded root and helper are cut, even when reached from a platform rule.
+		{"example", "1.81", []string{"platform-root"}, []string{"platform-root"}, map[string]int{"Example184": 2, "Other": 1}},
+		// Platform-only selection keeps untagged sets.
+		{PlatformLibrary, "1.0", []string{"platform-root"}, []string{"platform-root"}, map[string]int{"Example184": 2, "Other": 1}},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			document := moduleFixture(t)
-			test.change(document)
-			err := validateFixture(document, "rule-manifest")
-			if test.want != "" {
-				if err == nil || !strings.Contains(err.Error(), test.want) {
-					t.Fatalf("expected %q, got %v", test.want, err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			data, _ := json.Marshal(document)
-			var manifest Manifest
-			if err := json.Unmarshal(data, &manifest); err != nil {
-				t.Fatal(err)
-			}
-			selected, err := SelectRules(manifest, "example", "1.81")
-			if err != nil {
-				t.Fatal(err)
-			}
-			ids := []string{}
-			for _, rule := range selected.Rules {
-				ids = append(ids, rule.ID)
-			}
-			if !reflect.DeepEqual(ids, []string{"constructor", "receiver-helper", "parameter-helper"}) || selected.VersionAware || !reflect.DeepEqual(selected.Roots, []string{"constructor"}) {
-				t.Fatalf("incorrect library closure: %+v", selected)
-			}
-			if _, err := SelectRules(manifest, "absent", "1.81"); err == nil {
-				t.Fatal("unknown library accepted")
-			}
-		})
+		selection, err := SelectRules(manifest, test.library, test.version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(ruleIDs(selection), test.rules) || !reflect.DeepEqual(selection.Roots, test.roots) || !reflect.DeepEqual(selection.Dropped, test.dropped) {
+			t.Fatalf("%s@%s: rules %v roots %v dropped %v", test.library, test.version, ruleIDs(selection), selection.Roots, selection.Dropped)
+		}
+		if !selection.VersionAware || selection.SelectedRules != len(test.rules) {
+			t.Fatalf("%s@%s: %+v", test.library, test.version, selection)
+		}
+	}
+
+	// Edges to deselected rules are removed so matching cannot follow them.
+	selection, _ := SelectRules(manifest, "example", "1.81")
+	if children := selection.Rules[0].Children; len(children) != 0 {
+		t.Fatalf("edge to a deselected rule kept: %v", children)
+	}
+	if _, err := SelectRules(manifest, "example", "latest"); err == nil {
+		t.Fatal("non-numeric release accepted")
+	}
+}
+
+func TestProfileLibraryRequiresTag(t *testing.T) {
+	manifest := taggedFixture()
+	profile := Profile{Library: "example", Artifact: &Artifact{Ecosystem: "maven", Coordinates: "com.example:crypto"}}
+	library, err := ProfileLibrary(manifest, profile)
+	if err != nil || library.Adapter != "java" || library.Artifact.Coordinates != "com.example:crypto" {
+		t.Fatalf("library: %+v %v", library, err)
+	}
+	profile.Adapter = "python"
+	if library, _ := ProfileLibrary(manifest, profile); library.Adapter != "python" {
+		t.Fatalf("adapter override: %+v", library)
+	}
+	profile.Library = PlatformLibrary
+	if _, err := ProfileLibrary(manifest, profile); err != nil {
+		t.Fatalf("platform library rejected: %v", err)
+	}
+	profile.Library = "bundle"
+	if _, err := ProfileLibrary(manifest, profile); err == nil || !strings.Contains(err.Error(), "known libraries: platform, example, other") {
+		t.Fatalf("untagged library accepted: %v", err)
 	}
 }
 

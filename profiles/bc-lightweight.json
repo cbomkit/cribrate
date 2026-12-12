@@ -3,6 +3,10 @@
   "schemaVersion": 1,
   "library": "bcprov",
   "language": "java",
+  "artifact": {
+    "ecosystem": "maven",
+    "coordinates": "org.bouncycastle:bcprov-jdk18on"
+  },
   "name": "Bouncy Castle lightweight algorithm implementations",
   "reviewedVersions": [
     "1.81",

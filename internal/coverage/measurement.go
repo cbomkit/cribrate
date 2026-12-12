@@ -396,7 +396,7 @@ func limitations(language string) []string {
 		"Contextual candidates require the recorded receiver or argument flow to occur in application code.",
 		"Method bodies, algorithm strings, constant values, and correct parameter extraction are outside this measurement.",
 		"The signature denominator includes supporting public APIs within the selected namespaces. Exclusions carry reasons.",
-		"The current selection policy retains all exported rules; version-aware rule filtering is deferred.",
+		"Rules are selected by their rule-set @LibraryVersions tags, as the engine does for sonar.cryptoScanner.libraries. Untagged rule sets apply to every release.",
 	}
 	switch language {
 	case "python":

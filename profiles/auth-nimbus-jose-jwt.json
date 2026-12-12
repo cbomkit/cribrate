@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "name": "Nimbus JOSE + JWT signature verification",
   "reviewedVersions": ["10.11.1"],
-  "library": "auth",
+  "library": "nimbus-jose-jwt",
   "language": "java",
   "artifact": {
     "ecosystem": "maven",

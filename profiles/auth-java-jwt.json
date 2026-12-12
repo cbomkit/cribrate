@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "name": "Auth0 java-jwt verification",
   "reviewedVersions": ["4.6.2"],
-  "library": "auth",
+  "library": "java-jwt",
   "language": "java",
   "artifact": {
     "ecosystem": "maven",

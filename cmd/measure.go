@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/cbomkit/cbomkit-coverage-cli/internal/app"
+	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
 	"github.com/spf13/cobra"
 )
 
@@ -33,6 +34,12 @@ func newMeasureCommand() *cobra.Command {
 				fmt.Fprintf(command.OutOrStdout(), "%.2f%%\n", *report.CoveragePercent)
 			}
 			fmt.Fprintf(command.ErrOrStderr(), "JSON gaps saved to %s\n", options.Output)
+			selection := report.RuleSelection
+			if selection.Library == coverage.PlatformLibrary {
+				fmt.Fprintf(command.ErrOrStderr(), "Rules for platform only: %d selected, %d of tagged libraries dropped\n", selection.SelectedRules, selection.DroppedRules)
+			} else {
+				fmt.Fprintf(command.ErrOrStderr(), "Rules for %s@%s: %d selected, %d dropped by rule-set tags\n", selection.Library, selection.Version, selection.SelectedRules, selection.DroppedRules)
+			}
 			if report.Algorithms.Provisional {
 				fmt.Fprintf(command.ErrOrStderr(), "Scope is provisional: %d types need classification\n", report.Algorithms.Unclassified)
 			}

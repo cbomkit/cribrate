@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "name": "JJWT signed token parsing",
   "reviewedVersions": ["0.13.0"],
-  "library": "auth",
+  "library": "jjwt",
   "language": "java",
   "artifact": {
     "ecosystem": "maven",

@@ -3,6 +3,7 @@
   "name": "Example scope",
   "library": "example",
   "language": "java",
+  "artifact": {"ecosystem": "maven", "coordinates": "example:crypto"},
   "packages": [{"name": "example", "recursive": true}],
   "families": {"Cipher": ["example.Cipher"]},
   "explicitTypes": {},

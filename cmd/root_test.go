@@ -61,7 +61,7 @@ func TestPercentageAndJSONFromVersionedInventory(t *testing.T) {
 	if err := json.Unmarshal(data, &report); err != nil {
 		t.Fatal(err)
 	}
-	if *report.CoveragePercent != 100 || len(report.Gaps.Missing) != 0 || report.RuleSelection.VersionAware {
+	if *report.CoveragePercent != 100 || len(report.Gaps.Missing) != 0 || !report.RuleSelection.VersionAware || report.RuleSelection.SelectedRules != 1 {
 		t.Fatalf("incorrect report: %+v", report)
 	}
 	if _, err := coverage.Load(options.SaveInventory, "api-inventory", &coverage.Inventory{}); err != nil {

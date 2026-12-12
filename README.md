@@ -75,9 +75,12 @@ for module in java python go csharp; do
 done
 ```
 
-Each export contains the module's complete rule graph, a `libraries` catalogue,
-and the entry rules of each library. An optional `--library` filter exports a
-single library with all its dependencies. The coverage CLI consumes either form.
+Each export contains the module's complete rule graph. Every rule names the rule
+set that declares it, and every rule set carries its `@LibraryVersions` tag: a
+library id and a half-open release range `[since, until)`. Untagged rule sets are
+platform sets, such as JCA. Exports from a `sonar-cryptography` without rule-set
+tags are rejected with a hint to re-export. Bundle-based library fields in the
+export are ignored.
 
 ## Measure a library version
 
@@ -91,42 +94,67 @@ bin/cbomkit-coverage measure \
   --output output/bcprov-1.81.json
 ```
 
-The adapter downloads the exact release declared by the profile or manifest and
-caches it in `~/.cache/cbomkit-coverage` (`--cache` changes this). Downloads are
+The adapter downloads the exact release of the profile's `artifact` and caches it in `~/.cache/cbomkit-coverage` (`--cache` changes this). Downloads are
 verified before publication to the cache. `--artifact` uses a local artifact
 instead: a JAR, wheel, sdist, Python or Go source tree, Go module zip, Go source
 release, GOROOT, `.nupkg`, or JDK home. `--jar` remains an alias for JARs.
 
-The profile's library ID selects the manifest's entry roots. Cross-library rule
-dependencies remain reachable. The adapter checks that the inspected artifact is
-the requested release; see [version interpretation](docs/adapters.md#version-interpretation).
-SHA-256 identifies the exact bytes used.
+The adapter checks that the inspected artifact is the requested release; see
+[version interpretation](docs/adapters.md#version-interpretation). SHA-256
+identifies the exact bytes used.
+
+### Rule selection
+
+Rules are selected exactly as the engine selects them for
+`sonar.cryptoScanner.libraries=<library>@<version>`. The profile's `library` names
+a `@LibraryVersions` id, and `--version` the release:
+
+- A rule of an untagged rule set always runs.
+- A rule of a set tagged with the profile's library runs if the release lies in
+  the set's range.
+- A rule of a set tagged with another library never runs.
+
+Like the engine, selection filters the module roots and every rule followed from
+a selected rule, so a rule reached only through deselected rules is dropped. The
+report's `ruleSelection` records the selected and dropped counts, with dropped
+rules per rule set, and stderr summarizes them.
+
+`library: "platform"` selects only untagged rule sets. Libraries whose rule sets
+are not tagged yet, such as all Python, Go, and C# libraries today, are measured
+this way; they become version-aware when their rule sets are tagged and the
+manifest is re-exported. A profile naming a library no rule set is tagged with is
+rejected, listing the known ids.
 
 ## Included profiles
 
 | Profile | Manifest | Library | Artifact | Example version |
 | --- | --- | --- | --- | --- |
 | `bc-lightweight.json` | java | `bcprov` | `org.bouncycastle:bcprov-jdk18on` | `1.81` |
-| `jca.json` | java | `jca` | JDK `java.base` | `21` |
-| `ssl.json` | java | `ssl` | JDK `java.base` | `21` |
-| `random.json` | java | `random` | JDK `java.base` | `21` |
 | `dcm4che.json` | java | `dcm4che` | `org.dcm4che:dcm4che-net` (dcm4che repository) | `5.36.0` |
-| `auth-nimbus-jose-jwt.json` | java | `auth` | `com.nimbusds:nimbus-jose-jwt` | `10.11.1` |
-| `auth-java-jwt.json` | java | `auth` | `com.auth0:java-jwt` | `4.6.2` |
-| `auth-jjwt.json` | java | `auth` | `io.jsonwebtoken:jjwt-api` | `0.13.0` |
-| `pyca-cryptography.json` | python | `pyca` | PyPI `cryptography` | `46.0.3` |
-| `go-std-crypto.json` | go | `gocrypto` | Go standard library | `1.27.5` |
-| `go-x-crypto.json` | go | `gocrypto` | `golang.org/x/crypto` | `v0.45.0` |
-| `dotnet-crypto.json` | csharp | `dotnet` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
-| `dotnet-tls.json` | csharp | `dotnettls` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
-| `mailkit.json` | csharp | `mailkit` | NuGet `MailKit` | `4.8.0` |
-| `npgsql.json` | csharp | `npgsql` | NuGet `Npgsql` | `10.0.0` |
-| `fo-dicom.json` | csharp | `fodicom` | NuGet `fo-dicom` | `5.2.6` |
+| `auth-nimbus-jose-jwt.json` | java | `nimbus-jose-jwt` | `com.nimbusds:nimbus-jose-jwt` | `10.11.1` |
+| `auth-java-jwt.json` | java | `java-jwt` | `com.auth0:java-jwt` | `4.6.2` |
+| `auth-jjwt.json` | java | `jjwt` | `io.jsonwebtoken:jjwt-api` | `0.13.0` |
+| `jca.json` | java | `platform` | JDK `java.base` | `21` |
+| `ssl.json` | java | `platform` | JDK `java.base` | `21` |
+| `random.json` | java | `platform` | JDK `java.base` | `21` |
+| `pyca-cryptography.json` | python | `platform` | PyPI `cryptography` | `46.0.3` |
+| `go-std-crypto.json` | go | `platform` | Go standard library | `1.27.5` |
+| `go-x-crypto.json` | go | `platform` | `golang.org/x/crypto` | `v0.45.0` |
+| `dotnet-crypto.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
+| `dotnet-tls.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
+| `mailkit.json` | csharp | `platform` | NuGet `MailKit` | `4.8.0` |
+| `npgsql.json` | csharp | `platform` | NuGet `Npgsql` | `10.0.0` |
+| `fo-dicom.json` | csharp | `platform` | NuGet `fo-dicom` | `5.2.6` |
 
-Profiles declare their artifact, since several detector libraries span multiple
-artifacts or ship with a runtime. The `auth` rules, for example, are measured per
-SDK. JDK profiles measure the selected runtime (`JAVA_HOME`, or `--artifact` with a
-JDK home), so `--version 21` must match it.
+Profiles declare their artifact, since a library's rules and artifacts do not map
+one to one: the JCA, JSSE, and SecureRandom rules are platform rules measured
+against JDK modules, and the Go rules span the standard library and
+`golang.org/x/crypto`. JDK profiles measure the selected runtime (`JAVA_HOME`, or
+`--artifact` with a JDK home), so `--version 21` must match it.
+
+The `jca`, `ssl`, and `random` profiles select the same platform rules and differ
+only in scope. The Python, Go, and C# profiles use `platform` until their rule
+sets are tagged; then each profile names its library id.
 
 The C# `openssl` and `schannel` groups detect native APIs, OpenSSL's C functions
 and the Windows SSPI, called through P/Invoke with wildcard receivers. They have
@@ -240,7 +268,8 @@ the score. The inventory must cover every selected package.
 `typeSelection: "explicit"` scores only `explicitTypes`; other public types are
 excluded with a reason. An explicit type's `methods` adds static entry points, and
 `methodsOnly` restricts entry points to those methods, as for Go packages and JCA
-engines. `artifact` and `adapter` override the manifest's library descriptor.
+engines. `artifact` declares the measured artifact and `adapter` overrides the
+manifest language's adapter.
 
 All three public documents have bundled Draft 2020-12 JSON Schemas.
 
@@ -274,15 +303,10 @@ Three version relations connect a measurement to its inputs:
 | --- | --- |
 | Version → artifact | `--version` selects and verifies the exact release |
 | Version → profile | Bounded decisions and `reviewedVersions`; see [profile versions](#profile-versions) |
-| Version → detector rules | Deferred; reports record `versionAware: false` |
+| Version → detector rules | Rule-set `@LibraryVersions` tags; see [rule selection](#rule-selection) |
 
-[Rule selection](internal/coverage/selection.go) selects the profile's library
-and retains all rules reachable from its roots. The manifest permits optional
-declaring rule sets and optional version metadata representing
-`@LibraryVersions(library, since, until, note)`, with the same half-open ranges
-`[since, until)` used by profiles. Annotation export and filtering are deferred.
-That work can be added at the exporter and selection boundaries independently of
-adapters.
+Profile bounds and rule-set tags use the same half-open ranges `[since, until)`,
+so a release is inside or outside both in the same way.
 
 ## Reuse a library inventory
 

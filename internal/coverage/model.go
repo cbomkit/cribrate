@@ -17,7 +17,6 @@ type Library struct {
 	ID       string    `json:"id"`
 	Adapter  string    `json:"adapter"`
 	Artifact *Artifact `json:"artifact"`
-	Bundles  []string  `json:"bundles,omitempty"`
 }
 
 type Parameter struct {
@@ -44,21 +43,30 @@ type Rule struct {
 	DeclaringRuleSet  *string     `json:"declaringRuleSet,omitempty"`
 }
 
-type RuleSet struct {
-	ID       string         `json:"id"`
-	Versions map[string]any `json:"versions,omitempty"`
+// LibraryTag is a rule set's @LibraryVersions annotation: the library id and the
+// half-open release range [Since, Until) in which the engine runs the set's rules.
+type LibraryTag struct {
+	Library *string `json:"library"`
+	Since   *string `json:"since"`
+	Until   *string `json:"until"`
+	Note    string  `json:"note"`
 }
 
+type RuleSet struct {
+	ID string `json:"id"`
+	// Versions is absent for platform sets, which run for every library selection.
+	Versions *LibraryTag `json:"versions,omitempty"`
+}
+
+// Manifest is a detector module's rule graph. Rule selection uses only the rule-set
+// tags; bundle-based library fields from older exports are accepted and ignored.
 type Manifest struct {
-	SchemaVersion int                 `json:"schemaVersion"`
-	Language      string              `json:"language"`
-	Library       *Library            `json:"library,omitempty"`
-	Libraries     []Library           `json:"libraries,omitempty"`
-	LibraryRoots  map[string][]string `json:"libraryRoots,omitempty"`
-	Detector      map[string]any      `json:"detector"`
-	Roots         []string            `json:"roots"`
-	Rules         []Rule              `json:"rules"`
-	RuleSets      []RuleSet           `json:"ruleSets"`
+	SchemaVersion int            `json:"schemaVersion"`
+	Language      string         `json:"language"`
+	Detector      map[string]any `json:"detector"`
+	Roots         []string       `json:"roots"`
+	Rules         []Rule         `json:"rules"`
+	RuleSets      []RuleSet      `json:"ruleSets"`
 }
 
 type Namespace struct {
@@ -242,4 +250,9 @@ type Selection struct {
 	Library      string   `json:"library"`
 	Version      string   `json:"version"`
 	VersionAware bool     `json:"versionAware"`
+	// SelectedRules and DroppedRules count the rules the engine would and would not run.
+	SelectedRules int `json:"selectedRules"`
+	DroppedRules  int `json:"droppedRules"`
+	// Dropped counts deselected rules by declaring rule set.
+	Dropped map[string]int `json:"dropped"`
 }

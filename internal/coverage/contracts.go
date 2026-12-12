@@ -48,6 +48,11 @@ func Validate(data []byte, kind string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", kind, err)
 	}
+	if kind == "rule-manifest" {
+		if err := requireRuleSetTags(data); err != nil {
+			return err
+		}
+	}
 	if err := cached.(*jsonschema.Schema).Validate(document); err != nil {
 		return fmt.Errorf("%s: %w", kind, err)
 	}
@@ -93,6 +98,25 @@ func Load(path, kind string, target any) ([]byte, error) {
 	return data, nil
 }
 
+// requireRuleSetTags rejects exports that predate rule-set tags with one actionable error
+// instead of one schema violation per rule.
+func requireRuleSetTags(data []byte) error {
+	var header struct {
+		Rules []struct {
+			DeclaringRuleSet *string `json:"declaringRuleSet"`
+		} `json:"rules"`
+	}
+	if json.Unmarshal(data, &header) != nil || len(header.Rules) == 0 {
+		return nil
+	}
+	for _, rule := range header.Rules {
+		if rule.DeclaringRuleSet != nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("rule-manifest: no rule records its declaringRuleSet; re-export with a sonar-cryptography that exports rule-set tags (tools/export-rule-manifest.py)")
+}
+
 func validateManifest(manifest Manifest) error {
 	// Check identities before resolving any root, receiver, or parameter edge.
 	rules := map[string]bool{}
@@ -110,14 +134,17 @@ func validateManifest(manifest Manifest) error {
 		sets[set.ID] = true
 	}
 
-	// Resolve graph edges and optional provenance after every identity is known.
+	// Resolve graph edges and rule-set provenance after every identity is known.
 	references := append([]string{}, manifest.Roots...)
 	for _, rule := range manifest.Rules {
 		references = append(references, rule.Children...)
 		for _, parameter := range rule.Parameters {
 			references = append(references, parameter.Children...)
 		}
-		if rule.DeclaringRuleSet != nil && !sets[*rule.DeclaringRuleSet] {
+		if rule.DeclaringRuleSet == nil {
+			return fmt.Errorf("rule %s has no declaringRuleSet; re-export the manifest with a sonar-cryptography that exports rule-set tags", rule.ID)
+		}
+		if !sets[*rule.DeclaringRuleSet] {
 			return fmt.Errorf("unknown declaring rule set %s", *rule.DeclaringRuleSet)
 		}
 	}
@@ -127,36 +154,26 @@ func validateManifest(manifest Manifest) error {
 		}
 	}
 
-	// Every module entry belongs to exactly one declared library; helpers stay dependencies.
-	if manifest.LibraryRoots != nil {
-		ids, mapped := map[string]bool{}, map[string]bool{}
-		for _, library := range manifest.Libraries {
-			if ids[library.ID] {
-				return fmt.Errorf("duplicate library IDs: %s", library.ID)
-			}
-			ids[library.ID] = true
-			if _, ok := manifest.LibraryRoots[library.ID]; !ok {
-				return fmt.Errorf("library-root mapping must match the declared libraries")
-			}
+	// Tags must be ordered ranges the engine would accept.
+	for _, set := range manifest.RuleSets {
+		if set.Versions == nil {
+			continue
 		}
-		for id, roots := range manifest.LibraryRoots {
-			if !ids[id] {
-				return fmt.Errorf("library-root mapping must match the declared libraries")
-			}
-			for _, root := range roots {
-				if !slices.Contains(manifest.Roots, root) {
-					return fmt.Errorf("library entry rules must be declared module roots")
-				}
-				if mapped[root] {
-					return fmt.Errorf("module roots must belong to exactly one library")
-				}
-				mapped[root] = true
-			}
+		if set.Versions.Library == nil || *set.Versions.Library == "" {
+			return fmt.Errorf("rule set %s has versions without a library", set.ID)
 		}
-		for _, root := range manifest.Roots {
-			if !mapped[root] {
-				return fmt.Errorf("every module root needs a library mapping")
-			}
+		if *set.Versions.Library == PlatformLibrary {
+			return fmt.Errorf("rule set %s uses the reserved library id %q", set.ID, PlatformLibrary)
+		}
+		bounds := Bounds{}
+		if set.Versions.Since != nil {
+			bounds.Since = *set.Versions.Since
+		}
+		if set.Versions.Until != nil {
+			bounds.Until = *set.Versions.Until
+		}
+		if err := bounds.validate("rule set " + set.ID); err != nil {
+			return err
 		}
 	}
 	return nil
