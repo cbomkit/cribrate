@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 // Request supplies identity, inventory scope, and acquisition options.

@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 var predeclared = map[string]bool{

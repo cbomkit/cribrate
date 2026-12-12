@@ -198,9 +198,9 @@ func paramTypes(m MethodDef) []string {
 }
 
 func TestReadDotNetAssembly(t *testing.T) {
-	path := os.Getenv("CBOMKIT_TEST_DOTNET_DLL")
+	path := os.Getenv("CRIBRATE_TEST_DOTNET_DLL")
 	if path == "" {
-		t.Skip("CBOMKIT_TEST_DOTNET_DLL not set")
+		t.Skip("CRIBRATE_TEST_DOTNET_DLL not set")
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -319,11 +319,11 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
-// TestReadDirectory reads every *.dll below CBOMKIT_TEST_DOTNET_DIR.
+// TestReadDirectory reads every *.dll below CRIBRATE_TEST_DOTNET_DIR.
 func TestReadDirectory(t *testing.T) {
-	dir := os.Getenv("CBOMKIT_TEST_DOTNET_DIR")
+	dir := os.Getenv("CRIBRATE_TEST_DOTNET_DIR")
 	if dir == "" {
-		t.Skip("CBOMKIT_TEST_DOTNET_DIR not set")
+		t.Skip("CRIBRATE_TEST_DOTNET_DIR not set")
 	}
 	var count, types int
 	start := time.Now()

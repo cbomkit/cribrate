@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)

@@ -1,4 +1,4 @@
-// Package cmd defines the coverage CLI's Cobra commands.
+// Package cmd defines the cribrate Cobra commands.
 package cmd
 
 import (
@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/app"
+	"github.com/cbomkit/cribrate/internal/app"
 	"github.com/spf13/cobra"
 )
 
@@ -14,7 +14,7 @@ import (
 func NewRootCommand() *cobra.Command {
 	// Let the entry point report errors once while Cobra owns command help.
 	root := &cobra.Command{
-		Use:           "cbomkit-coverage",
+		Use:           "cribrate",
 		Short:         "Measure crypto-library detection coverage",
 		Version:       app.Version,
 		Args:          cobra.NoArgs,

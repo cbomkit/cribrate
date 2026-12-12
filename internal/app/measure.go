@@ -11,15 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	csharpadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/csharp"
-	goadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/golang"
-	javaadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/java"
-	pythonadapter "github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/python"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	csharpadapter "github.com/cbomkit/cribrate/internal/adapter/csharp"
+	goadapter "github.com/cbomkit/cribrate/internal/adapter/golang"
+	javaadapter "github.com/cbomkit/cribrate/internal/adapter/java"
+	pythonadapter "github.com/cbomkit/cribrate/internal/adapter/python"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 type Options struct {
 	Rules         string

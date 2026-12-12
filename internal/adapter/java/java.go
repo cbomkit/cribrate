@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 //go:embed LibraryApiInventory.java
@@ -326,7 +326,7 @@ func inspect(ctx context.Context, artifact string, classpath []string, request a
 
 func run(ctx context.Context, java, artifact string, classpath []string, request adapter.Request) ([]byte, error) {
 	// Source-launch the embedded helper without any detector build or classpath.
-	temporary, err := os.MkdirTemp("", "coverage-java-*")
+	temporary, err := os.MkdirTemp("", "cribrate-java-*")
 	if err != nil {
 		return nil, err
 	}

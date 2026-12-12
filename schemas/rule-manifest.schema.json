@@ -92,8 +92,8 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cbomkit:coverage:rule-manifest:1",
-  "title": "CBOMkit coverage rule manifest",
+  "$id": "urn:cbomkit:cribrate:rule-manifest:1",
+  "title": "cribrate rule manifest",
   "$defs": {
     "parameter": {
       "type": "object",

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 func writeTree(t *testing.T, root string, files map[string]string) {

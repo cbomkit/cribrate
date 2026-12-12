@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/app"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/app"
+	"github.com/cbomkit/cribrate/internal/coverage"
 	"github.com/spf13/cobra"
 )
 
@@ -65,7 +65,7 @@ func newReviewCommand() *cobra.Command {
 	flags.StringVar(&options.Version, "version", "", "Exact library release (required)")
 	flags.StringVar(&options.Output, "output", "", "Write the review as JSON")
 	flags.StringVar(&options.Artifact, "artifact", "", "Use a local artifact")
-	flags.StringVar(&options.Cache, "cache", filepath.Join(home, ".cache", "cbomkit-coverage"), "Artifact cache")
+	flags.StringVar(&options.Cache, "cache", filepath.Join(home, ".cache", "cribrate"), "Artifact cache")
 	flags.StringVar(&options.Inventory, "inventory", "", "Reuse an inventory verified against --artifact")
 	flags.BoolVar(&strict, "strict", false, "Exit with an error unless the release is reviewed and drift-free")
 	for _, name := range []string{"rules", "profile", "version"} {

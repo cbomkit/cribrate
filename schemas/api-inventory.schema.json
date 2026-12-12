@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cbomkit:coverage:api-inventory:1",
-  "title": "CBOMkit ecosystem API inventory v1",
+  "$id": "urn:cbomkit:cribrate:api-inventory:1",
+  "title": "cribrate ecosystem API inventory v1",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "language", "library", "adapter", "runtime", "artifactVersion", "artifactSha256", "namespaceSeparator", "universalTypes", "namespaces", "symbols", "hierarchy", "types", "members"],

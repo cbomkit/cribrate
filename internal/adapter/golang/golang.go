@@ -20,8 +20,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 // Adapter reads Go standard library or module sources without compiling them.
@@ -215,7 +215,7 @@ func open(artifact, module, version string) (string, string, func(), error) {
 	if info.IsDir() {
 		return directoryRoot(artifact, module, version, false)
 	}
-	temporary, err := os.MkdirTemp("", "coverage-go-*")
+	temporary, err := os.MkdirTemp("", "cribrate-go-*")
 	if err != nil {
 		return "", "", nil, err
 	}

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/schemas"
+	"github.com/cbomkit/cribrate/schemas"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -34,7 +34,7 @@ func Validate(data []byte, kind string) error {
 		}
 		compiler := jsonschema.NewCompiler()
 		compiler.DefaultDraft(jsonschema.Draft2020)
-		location := "urn:cbomkit:coverage:" + kind + ":1"
+		location := "urn:cbomkit:cribrate:" + kind + ":1"
 		if err := compiler.AddResource(location, definition); err != nil {
 			return err
 		}

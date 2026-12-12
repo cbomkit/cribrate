@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/app"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/app"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 func commandFixture(t *testing.T) (app.Options, []string) {

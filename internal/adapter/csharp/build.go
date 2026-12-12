@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/csharp/metadata"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter/csharp/metadata"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 // builder collects public types and flattens inherited members onto each owner.

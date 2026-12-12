@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/coverage"
 	"github.com/spf13/cobra"
 )
 

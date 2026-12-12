@@ -1,4 +1,4 @@
-module github.com/cbomkit/cbomkit-coverage-cli
+module github.com/cbomkit/cribrate
 
 go 1.23.0
 

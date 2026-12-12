@@ -34,7 +34,7 @@ helper processes. Diagnostics go to the writer; stdout belongs to CLI results.
 
 The result must validate against
 [api-inventory.schema.json](../schemas/api-inventory.schema.json), with schema ID
-`urn:cbomkit:coverage:api-inventory:1`. The same document is written by
+`urn:cbomkit:cribrate:api-inventory:1`. The same document is written by
 `--save-inventory` and read by `--inventory`.
 
 | Field | Meaning |

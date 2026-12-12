@@ -16,9 +16,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/csharp/metadata"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/adapter/csharp/metadata"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 // Adapter reads ECMA-335 metadata directly, so inspection needs no .NET SDK.

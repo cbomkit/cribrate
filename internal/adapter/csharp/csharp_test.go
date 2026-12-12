@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter/csharp/metadata"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/adapter/csharp/metadata"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 const (
@@ -134,10 +134,10 @@ func TestFrameworkSelection(t *testing.T) {
 }
 
 func TestReferencePack(t *testing.T) {
-	// CBOMKIT_TEST_NUGET names a NuGet package such as microsoft.netcore.app.ref.9.0.0.nupkg.
-	path := os.Getenv("CBOMKIT_TEST_NUGET")
+	// CRIBRATE_TEST_NUGET names a NuGet package such as microsoft.netcore.app.ref.9.0.0.nupkg.
+	path := os.Getenv("CRIBRATE_TEST_NUGET")
 	if path == "" {
-		t.Skip("CBOMKIT_TEST_NUGET is unset")
+		t.Skip("CRIBRATE_TEST_NUGET is unset")
 	}
 	file, err := os.Open(path)
 	if err != nil {

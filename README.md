@@ -1,8 +1,12 @@
-# CBOMkit Coverage CLI
+# cribrate
 
-Measure declared crypto-library recognition using a detector's rule manifest,
-a library scope profile, and the actual versioned library artifact. The Go
-command prints a percentage to stdout and writes detailed gaps as JSON.
+*cribrate* (verb): to sift through a sieve.
+
+`cribrate` sifts a crypto library's public API through a detector's rules and
+reports what falls through. It measures declared crypto-library recognition
+using a detector's rule manifest, a library scope profile, and the actual
+versioned library artifact. The Go command prints a percentage to stdout and
+writes detailed gaps as JSON.
 
 Every language module exported by `sonar-cryptography` is supported: Java,
 Python, Go, and C#. Built-in adapters inspect Maven JARs and JDK modules, PyPI
@@ -15,8 +19,8 @@ selection, signature matching, scope decisions, scoring, and reporting.
 Use Go 1.23 or newer.
 
 ```sh
-go build -trimpath -o bin/cbomkit-coverage .
-bin/cbomkit-coverage --help
+go build -trimpath -o bin/cribrate .
+bin/cribrate --help
 ```
 
 Schemas and inspection helpers are embedded in the binary. Runtime requirements
@@ -25,7 +29,7 @@ depend on the adapter. Saved inventories can be reused without any of them.
 | Adapter | Needs at runtime |
 | --- | --- |
 | `java` | JDK 21+ (`java` on `PATH` or `JAVA_HOME`) |
-| `python` | Python 3.9+ (`python3`, or `CBOMKIT_PYTHON`); the package is never imported |
+| `python` | Python 3.9+ (`python3`, or `CRIBRATE_PYTHON`); the package is never imported |
 | `go` | Nothing; sources are parsed in the CLI |
 | `csharp` | Nothing; assembly metadata is read in the CLI |
 
@@ -87,14 +91,14 @@ export are ignored.
 Pick the profile for a library and the manifest of its language module.
 
 ```sh
-bin/cbomkit-coverage measure \
+bin/cribrate measure \
   --rules /path/to/sonar-cryptography/target/java-rule-manifest.json \
   --profile profiles/bc-lightweight.json \
   --version 1.81 \
   --output output/bcprov-1.81.json
 ```
 
-The adapter downloads the exact release of the profile's `artifact` and caches it in `~/.cache/cbomkit-coverage` (`--cache` changes this). Downloads are
+The adapter downloads the exact release of the profile's `artifact` and caches it in `~/.cache/cribrate` (`--cache` changes this). Downloads are
 verified before publication to the cache. `--artifact` uses a local artifact
 instead: a JAR, wheel, sdist, Python or Go source tree, Go module zip, Go source
 release, GOROOT, `.nupkg`, or JDK home. `--jar` remains an alias for JARs.
@@ -194,7 +198,7 @@ each is reviewed, so the percentage reflects detector changes rather than drift.
 `review` lists the decisions a release needs:
 
 ```sh
-bin/cbomkit-coverage review \
+bin/cribrate review \
   --rules /path/to/sonar-cryptography/target/java-rule-manifest.json \
   --profile profiles/bc-lightweight.json \
   --version 1.86
@@ -280,12 +284,14 @@ All three public documents have bundled Draft 2020-12 JSON Schemas.
 The CLI validates manifests and profiles before acquisition and validates adapter
 inventories before scoring. Graph references, type identities, member owners,
 namespace coverage, and inheritance cycles receive additional checks. Validation
-uses the embedded schemas offline. Document `$schema` values never trigger fetches.
+uses the embedded schemas offline. Document `$schema` values never trigger fetches
+and are not compared, so documents written before the rename to cribrate, with
+`urn:cbomkit:coverage:*` identifiers, remain valid.
 
 ```sh
-bin/cbomkit-coverage validate rule-manifest /path/to/rules.json
-bin/cbomkit-coverage validate scope-profile profiles/go-std-crypto.json
-bin/cbomkit-coverage validate api-inventory output/bcprov-1.81-api.json
+bin/cribrate validate rule-manifest /path/to/rules.json
+bin/cribrate validate scope-profile profiles/go-std-crypto.json
+bin/cribrate validate api-inventory output/bcprov-1.81-api.json
 ```
 
 ## Ecosystem adapters
@@ -333,5 +339,5 @@ matching semantics, named-parameter binding, implementation weighting,
 factories/builders, JSON gaps, contract failures, atomic publication, CLI
 output/help, cache identity, and download failures. Adapter tests build fixtures
 for each ecosystem. Live Java tests need JDK tools and skip otherwise; the Go
-adapter also inventories the local GOROOT. `CBOMKIT_TEST_NUGET` and
-`CBOMKIT_TEST_DOTNET_DLL` enable tests against real .NET packages.
+adapter also inventories the local GOROOT. `CRIBRATE_TEST_NUGET` and
+`CRIBRATE_TEST_DOTNET_DLL` enable tests against real .NET packages.

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 func jdkTool(t *testing.T, name string) string {

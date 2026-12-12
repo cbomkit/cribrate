@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 func wheel(t *testing.T, files map[string]string) string {
@@ -86,7 +86,7 @@ def digest(algorithm: HashAlgorithm, data: bytes) -> bytes: ...
 		t.Fatal(err)
 	}
 	request.InventoryPath = saved
-	t.Setenv("CBOMKIT_PYTHON", filepath.Join(t.TempDir(), "absent-python"))
+	t.Setenv("CRIBRATE_PYTHON", filepath.Join(t.TempDir(), "absent-python"))
 	if _, err := (Adapter{}).Inventory(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ def digest(algorithm: HashAlgorithm, data: bytes) -> bytes: ...
 	}
 
 	// A local artifact must contain the project the profile declares.
-	t.Setenv("CBOMKIT_PYTHON", "")
+	t.Setenv("CRIBRATE_PYTHON", "")
 	request.Version, request.InventoryPath = "1.0", ""
 	request.Library.Artifact = &coverage.Artifact{Ecosystem: "pypi", Coordinates: "other-project"}
 	if _, err := (Adapter{}).Inventory(context.Background(), request); err == nil || !strings.Contains(err.Error(), "differs from the declared project") {

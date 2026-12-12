@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/app"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/app"
+	"github.com/cbomkit/cribrate/internal/coverage"
 	"github.com/spf13/cobra"
 )
 
@@ -57,7 +57,7 @@ func newMeasureCommand() *cobra.Command {
 	flags.StringVar(&options.Output, "output", "", "Coverage JSON destination (required)")
 	flags.StringVar(&options.Artifact, "artifact", "", "Use a local artifact: JAR, wheel, sdist, Go module zip or source tree, .nupkg, or JDK home")
 	flags.StringVar(&options.Artifact, "jar", "", "Alias of --artifact for Java JARs")
-	flags.StringVar(&options.Cache, "cache", filepath.Join(home, ".cache", "cbomkit-coverage"), "Artifact cache")
+	flags.StringVar(&options.Cache, "cache", filepath.Join(home, ".cache", "cribrate"), "Artifact cache")
 	flags.StringVar(&options.Inventory, "inventory", "", "Reuse an inventory verified against --artifact")
 	flags.StringVar(&options.SaveInventory, "save-inventory", "", "Save versioned API metadata")
 	_ = flags.MarkHidden("jar")

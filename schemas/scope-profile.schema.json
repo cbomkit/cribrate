@@ -398,8 +398,8 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cbomkit:coverage:scope-profile:1",
-  "title": "CBOMkit library scope profile",
+  "$id": "urn:cbomkit:cribrate:scope-profile:1",
+  "title": "cribrate library scope profile",
   "$defs": {
     "version": {
       "type": "string",

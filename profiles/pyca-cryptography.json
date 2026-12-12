@@ -1,5 +1,5 @@
 {
-  "$schema": "urn:cbomkit:coverage:scope-profile:1",
+  "$schema": "urn:cbomkit:cribrate:scope-profile:1",
   "schemaVersion": 1,
   "name": "pyca/cryptography hazmat primitives and Fernet",
   "reviewedVersions": ["46.0.3"],

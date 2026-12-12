@@ -31,7 +31,7 @@ func WriteAtomic(path string, write func(io.Writer) error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".coverage-*")
+	file, err := os.CreateTemp(filepath.Dir(path), ".cribrate-*")
 	if err != nil {
 		return err
 	}

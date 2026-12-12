@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/adapter"
-	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
+	"github.com/cbomkit/cribrate/internal/adapter"
+	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
 //go:embed inventory.py
@@ -280,7 +280,7 @@ type raw struct {
 }
 
 func interpreter() string {
-	if configured := os.Getenv("CBOMKIT_PYTHON"); configured != "" {
+	if configured := os.Getenv("CRIBRATE_PYTHON"); configured != "" {
 		return configured
 	}
 	return "python3"
@@ -297,7 +297,7 @@ func inspect(ctx context.Context, artifact string, request adapter.Request) (raw
 	if len(request.Namespaces) == 0 {
 		return raw{}, fmt.Errorf("Python inventory needs at least one module namespace")
 	}
-	temporary, err := os.MkdirTemp("", "coverage-python-*")
+	temporary, err := os.MkdirTemp("", "cribrate-python-*")
 	if err != nil {
 		return raw{}, err
 	}
@@ -333,7 +333,7 @@ func inspect(ctx context.Context, artifact string, request adapter.Request) (raw
 		if index := strings.LastIndex(message, "\n"); index >= 0 {
 			message = message[index+1:]
 		}
-		return raw{}, fmt.Errorf("Python inventory failed (Python 3.9+ required; set CBOMKIT_PYTHON to choose an interpreter): %w: %s", err, message)
+		return raw{}, fmt.Errorf("Python inventory failed (Python 3.9+ required; set CRIBRATE_PYTHON to choose an interpreter): %w: %s", err, message)
 	}
 	data, err := os.ReadFile(output)
 	if err != nil {
