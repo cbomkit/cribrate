@@ -410,6 +410,11 @@ func Signature(member Member) string {
 	return member.Owner + "#" + member.Name + "(" + strings.Join(member.Parameters, ", ") + ")"
 }
 
+// Unmatched lists inventory members without rule evidence, for scope review without rules.
+func Unmatched(inventory Inventory) []MatchedMember {
+	return Compare(inventory, Selection{})
+}
+
 type visit struct {
 	Rule   string
 	Scope  []string

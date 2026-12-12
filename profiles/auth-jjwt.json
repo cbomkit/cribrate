@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "JJWT signed token parsing",
+  "reviewedVersions": ["0.13.0"],
   "library": "auth",
   "language": "java",
   "artifact": {

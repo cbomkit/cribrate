@@ -39,11 +39,13 @@ main.go                      Process entry point and shutdown signals
 cmd/
   root.go                    Cobra command tree and execution
   measure.go                 Measurement flags and terminal output
+  review.go                  Profile review against a library release
   validate.go                Contract validation command
 internal/
-  app/measure.go             Measurement workflow, adapter registry, and publication
+  app/measure.go             Measurement and review workflows, adapter registry, publication
   coverage/                  Contracts, rule selection, matching, and scoring
     semantics.go             Per-language matching semantics
+    profiles.go, drift.go    Version-bounded profile decisions and drift detection
   adapter/
     adapter.go               Adapter interface and shared download/verification helpers
     java/                    JAR and JDK module inspection
@@ -132,7 +134,57 @@ no managed artifact to inspect. Measure them with a hand-written inventory
 supplied through `--inventory` and `--artifact`.
 
 Starter profiles are reviewed selections. New public types appear as unclassified
-until a profile classifies them, which makes the scope provisional.
+until a profile classifies them, which makes the scope provisional. Each profile
+lists the releases it was reviewed against in `reviewedVersions`; see
+[profile versions](#profile-versions).
+
+## Profile versions
+
+A profile's decisions describe a library's public API, which changes between
+releases. A single profile covers a library's history:
+
+- `reviewedVersions` lists the releases whose API the profile was checked against.
+  Measuring another release succeeds but is reported as unreviewed, with the
+  nearest reviewed release, in `profileReview` and on stderr.
+- `since` and `until` limit a package, explicit type, exclusion, or factory method
+  to the half-open release range `[since, until)`, matching the rule manifest's
+  `@LibraryVersions` convention. An exclusion with bounds is an object; without
+  bounds it stays a plain reason string.
+
+```json
+"excludedTypes": {
+  "org.bouncycastle.pqc.crypto.sphincsplus.SPHINCSPlusParameters": {"reason": "Parameter carrier", "until": "1.84"},
+  "org.bouncycastle.crypto.kems.mlkem.MLKEMEngine": {"reason": "Internal engine", "since": "1.84"}
+}
+```
+
+Measurement uses only the decisions that apply to the requested release. Removing
+a type in a later release therefore bounds its decision instead of deleting it,
+and earlier releases keep their scope. Compare coverage across releases only when
+each is reviewed, so the percentage reflects detector changes rather than drift.
+
+`review` lists the decisions a release needs:
+
+```sh
+bin/cbomkit-coverage review \
+  --rules /path/to/sonar-cryptography/target/java-rule-manifest.json \
+  --profile profiles/bc-lightweight.json \
+  --version 1.86
+```
+
+It reports new public types without a decision (with their creation APIs),
+selected and excluded types the release no longer contains, listed methods it
+does not declare, package scopes without types, unused factory names, and absent
+contracts. Bound each change with `since` or `until`, rerun until no drift
+remains, then add the release to `reviewedVersions`. `--strict` exits with an
+error unless the release is reviewed and drift-free, for use in CI. `--output`
+writes the review as JSON. Measurement reports the same drift in
+`algorithms.drift`.
+
+`bc-lightweight.json` is reviewed for Bouncy Castle 1.81 through 1.85.2. Between
+those releases its scope grows from 360 to 403 implementations, including
+Owl and RSA blind signatures in 1.85; types added and removed in 1.84 and 1.85
+carry bounds.
 
 ## What the percentage means
 
@@ -164,8 +216,9 @@ semantics in `metadata.matchingSemantics` and lists language-specific limitation
 - `gaps.unclassified` lists public types still requiring a scope decision.
 - `algorithms.byFamily` and `algorithms.byPackage` contain grouped counts.
 - `algorithms.selection` records each public type's inclusion or exclusion reason.
-- `algorithms.absentExplicitTypes` lists profile selections the measured release does
-  not contain, such as types added in a later release.
+- `algorithms.drift` lists profile decisions that do not match the measured release.
+- `profileReview` states whether the profile was reviewed for the measured release
+  and names the nearest reviewed release.
 - `unresolvedOwners` lists rule owners absent from the inventory, often APIs newer
   than the measured release.
 - `ruleSelection` records the policy and selected library/version.
@@ -215,14 +268,21 @@ JSON and its schema.
 
 ## Versioning boundary
 
-[Rule selection](internal/coverage/selection.go) selects the profile's library
-and retains all rules reachable from its roots. The requested version selects
-the artifact. Reports record `versionAware: false`.
+Three version relations connect a measurement to its inputs:
 
-The manifest permits optional declaring rule sets and optional version metadata
-representing `@LibraryVersions(library, since, until, note)`, with numeric half-open
-ranges `[since, until)`. Annotation export and filtering are deferred. That work
-can be added at the exporter and selection boundaries independently of adapters.
+| Relation | State |
+| --- | --- |
+| Version → artifact | `--version` selects and verifies the exact release |
+| Version → profile | Bounded decisions and `reviewedVersions`; see [profile versions](#profile-versions) |
+| Version → detector rules | Deferred; reports record `versionAware: false` |
+
+[Rule selection](internal/coverage/selection.go) selects the profile's library
+and retains all rules reachable from its roots. The manifest permits optional
+declaring rule sets and optional version metadata representing
+`@LibraryVersions(library, since, until, note)`, with the same half-open ranges
+`[since, until)` used by profiles. Annotation export and filtering are deferred.
+That work can be added at the exporter and selection boundaries independently of
+adapters.
 
 ## Reuse a library inventory
 

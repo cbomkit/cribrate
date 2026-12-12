@@ -175,8 +175,9 @@ func TestCommandHelp(t *testing.T) {
 		args     []string
 		contains []string
 	}{
-		{[]string{"--help"}, []string{"measure", "validate"}},
-		{[]string{"help"}, []string{"measure", "validate"}},
+		{[]string{"--help"}, []string{"measure", "review", "validate"}},
+		{[]string{"help"}, []string{"measure", "review", "validate"}},
+		{[]string{"review", "--help"}, []string{"--rules", "--profile", "--version", "--strict", "reviewedVersions"}},
 		{[]string{"measure", "--help"}, []string{"--rules", "--profile", "--version", "--save-inventory"}},
 		{[]string{"validate", "--help"}, []string{"rule-manifest", "scope-profile", "api-inventory"}},
 	}
@@ -250,4 +251,75 @@ func writeBytes(t *testing.T, path string, data []byte) {
 
 func measureArgs(options app.Options) []string {
 	return []string{"measure", "--rules", options.Rules, "--profile", options.Profile, "--version", options.Version, "--artifact", options.Artifact, "--inventory", options.Inventory, "--output", options.Output, "--save-inventory", options.SaveInventory}
+}
+
+func reviewArgs(options app.Options, extra ...string) []string {
+	return append([]string{"review", "--rules", options.Rules, "--profile", options.Profile, "--version", options.Version, "--artifact", options.Artifact, "--inventory", options.Inventory}, extra...)
+}
+
+func TestProfileReviewStatus(t *testing.T) {
+	// Without reviewed versions, measurement still succeeds but says so on stderr.
+	options, args := commandFixture(t)
+	var stdout, stderr bytes.Buffer
+	if err := Execute(context.Background(), args, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr.String(), "no reviewed versions") {
+		t.Fatalf("missing review notice: %s", &stderr)
+	}
+
+	// A reviewed release measures quietly and passes strict review.
+	mutateDocument(t, options.Profile, func(d map[string]any) { d["reviewedVersions"] = []string{"1.81"} })
+	stdout.Reset()
+	stderr.Reset()
+	if err := Execute(context.Background(), args, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stderr.String(), "reviewed") || strings.Contains(stderr.String(), "drift") {
+		t.Fatalf("unexpected notice for a reviewed release: %s", &stderr)
+	}
+	stdout.Reset()
+	if err := Execute(context.Background(), reviewArgs(options, "--strict"), &stdout, io.Discard); err != nil {
+		t.Fatalf("strict review failed: %v\n%s", err, &stdout)
+	}
+	if !strings.Contains(stdout.String(), "example 1.81: reviewed") || !strings.Contains(stdout.String(), "No drift") {
+		t.Fatalf("review output: %s", &stdout)
+	}
+
+	// Stale decisions are drift; strict review fails while plain review reports them.
+	mutateDocument(t, options.Profile, func(d map[string]any) {
+		d["excludedTypes"] = map[string]any{"example.Removed": map[string]any{"reason": "Helper", "since": "1.0"}}
+	})
+	output := filepath.Join(filepath.Dir(options.Output), "review.json")
+	stdout.Reset()
+	if err := Execute(context.Background(), reviewArgs(options, "--output", output), &stdout, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), "Excluded types absent from this release (1)") {
+		t.Fatalf("drift not listed: %s", &stdout)
+	}
+	var result app.ReviewResult
+	data, err := os.ReadFile(output)
+	if err != nil || json.Unmarshal(data, &result) != nil || result.Drift.Count != 1 {
+		t.Fatalf("review JSON: %s %v", data, err)
+	}
+	if err := Execute(context.Background(), reviewArgs(options, "--strict"), io.Discard, io.Discard); err == nil {
+		t.Fatal("strict review accepted drift")
+	}
+
+	// Decisions bounded to other releases do not apply.
+	mutateDocument(t, options.Profile, func(d map[string]any) {
+		d["excludedTypes"] = map[string]any{"example.Removed": map[string]any{"reason": "Helper", "until": "1.0"}}
+	})
+	if err := Execute(context.Background(), reviewArgs(options, "--strict"), io.Discard, io.Discard); err != nil {
+		t.Fatalf("out-of-range decision counted as drift: %v", err)
+	}
+
+	// Inverted bounds fail validation before acquisition.
+	mutateDocument(t, options.Profile, func(d map[string]any) {
+		d["excludedTypes"] = map[string]any{"example.Removed": map[string]any{"reason": "Helper", "since": "2.0", "until": "1.0"}}
+	})
+	if err := Execute(context.Background(), args, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "must precede") {
+		t.Fatalf("inverted bounds accepted: %v", err)
+	}
 }

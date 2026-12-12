@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "Auth0 java-jwt verification",
+  "reviewedVersions": ["4.6.2"],
   "library": "auth",
   "language": "java",
   "artifact": {

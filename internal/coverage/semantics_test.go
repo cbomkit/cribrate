@@ -248,8 +248,8 @@ func TestExplicitSelectionAndModules(t *testing.T) {
 	if !reflect.DeepEqual(statuses, want) || result.Provisional {
 		t.Fatalf("explicit selection: %v provisional=%v", statuses, result.Provisional)
 	}
-	if !reflect.DeepEqual(result.AbsentExplicitTypes, []string{"lib.absent"}) {
-		t.Fatalf("absent explicit types: %v", result.AbsentExplicitTypes)
+	if !reflect.DeepEqual(result.Drift.AbsentExplicitTypes, []string{"lib.absent"}) {
+		t.Fatalf("absent explicit types: %v", result.Drift.AbsentExplicitTypes)
 	}
 }
 

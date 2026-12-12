@@ -130,6 +130,14 @@
       ],
       "description": "contracts infers families from implemented contracts; explicit scores only explicitTypes and excludes all other types"
     },
+    "reviewedVersions": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Releases whose public API this profile was checked against",
+      "items": {
+        "$ref": "#/$defs/version"
+      }
+    },
     "packages": {
       "type": "array",
       "minItems": 1,
@@ -142,6 +150,12 @@
           },
           "recursive": {
             "type": "boolean"
+          },
+          "since": {
+            "$ref": "#/$defs/version"
+          },
+          "until": {
+            "$ref": "#/$defs/version"
           }
         },
         "required": [
@@ -163,6 +177,12 @@
           },
           "recursive": {
             "type": "boolean"
+          },
+          "since": {
+            "$ref": "#/$defs/version"
+          },
+          "until": {
+            "$ref": "#/$defs/version"
           }
         },
         "required": [
@@ -218,6 +238,14 @@
           "source": {
             "type": "string",
             "minLength": 1
+          },
+          "since": {
+            "$ref": "#/$defs/version",
+            "description": "First release the selection applies to, inclusive"
+          },
+          "until": {
+            "$ref": "#/$defs/version",
+            "description": "First release the selection no longer applies to, exclusive"
           }
         },
         "required": [
@@ -250,8 +278,31 @@
     "factoryMethods": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "since": {
+                "$ref": "#/$defs/version"
+              },
+              "until": {
+                "$ref": "#/$defs/version"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "supportingContracts": {
@@ -264,8 +315,31 @@
     "excludedTypes": {
       "type": "object",
       "additionalProperties": {
-        "type": "string",
-        "minLength": 1
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "since": {
+                "$ref": "#/$defs/version"
+              },
+              "until": {
+                "$ref": "#/$defs/version"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "excludedPackages": {
@@ -283,6 +357,12 @@
           "reason": {
             "type": "string",
             "minLength": 1
+          },
+          "since": {
+            "$ref": "#/$defs/version"
+          },
+          "until": {
+            "$ref": "#/$defs/version"
           }
         },
         "required": [
@@ -317,5 +397,21 @@
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cbomkit:coverage:scope-profile:1",
-  "title": "CBOMkit library scope profile"
+  "title": "CBOMkit library scope profile",
+  "$defs": {
+    "version": {
+      "type": "string",
+      "pattern": "^(v|go)?[0-9]+(\\.[0-9]+)*([-+._]?[0-9A-Za-z][0-9A-Za-z.+_-]*)?$"
+    },
+    "bounds": {
+      "since": {
+        "$ref": "#/$defs/version",
+        "description": "First release the decision applies to, inclusive"
+      },
+      "until": {
+        "$ref": "#/$defs/version",
+        "description": "First release the decision no longer applies to, exclusive"
+      }
+    }
+  }
 }

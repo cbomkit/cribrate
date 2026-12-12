@@ -8,8 +8,8 @@ import (
 func fixtureProfile() Profile {
 	return Profile{SchemaVersion: 1, Name: "Fixture", Library: "example", Language: "java",
 		Packages: []Namespace{{Name: "lib.digests"}}, Families: map[string][]string{"Digest": {"Digest"}},
-		FactoryMethods: []string{"newInstance"}, SupportingContracts: []string{"Parameters"},
-		ExplicitTypes: map[string]ExplicitType{}, ExcludedTypes: map[string]string{}, Notes: []string{},
+		FactoryMethods: []FactoryMethod{{Name: "newInstance"}}, SupportingContracts: []string{"Parameters"},
+		ExplicitTypes: map[string]ExplicitType{}, ExcludedTypes: map[string]Exclusion{}, Notes: []string{},
 	}
 }
 
@@ -88,7 +88,7 @@ func TestStaticAPIAndBuilders(t *testing.T) {
 
 	// Both builders supply evidence while the implementation enters the denominator once.
 	profile.ExplicitTypes["lib.digests.Processor"] = ExplicitType{Family: "Key agreement", CreationTypes: []string{"lib.digests.BuilderA", "lib.digests.BuilderB"}, Reason: "Party builders"}
-	profile.ExcludedTypes = map[string]string{"lib.digests.BuilderA": "Counted under Processor", "lib.digests.BuilderB": "Counted under Processor"}
+	profile.ExcludedTypes = map[string]Exclusion{"lib.digests.BuilderA": {Reason: "Counted under Processor"}, "lib.digests.BuilderB": {Reason: "Counted under Processor"}}
 	entries = []MatchedMember{scored(method("lib.digests.Processor", "process"), "missing"), scored(constructor("lib.digests.BuilderA"), "missing"), scored(constructor("lib.digests.BuilderB"), "direct")}
 	result := MeasureAlgorithms(fixtureInventory(entries), entries, profile)
 	if result.Summary.Eligible != 1 || result.Types[0].Status != "partial" || result.Types[0].MatchedEntryPoints != 1 || result.Types[0].TotalEntryPoints != 2 {
@@ -100,7 +100,7 @@ func TestUnclassifiedAndExcludedAudit(t *testing.T) {
 	entries := []MatchedMember{scored(constructor("lib.digests.Helper"), "missing"), scored(constructor("lib.digests.NewAlgorithm"), "missing"), scored(constructor("lib.digests.Params"), "missing")}
 	inventory, profile := fixtureInventory(entries), fixtureProfile()
 	inventory.Hierarchy = map[string][]string{"lib.digests.Helper": {}, "lib.digests.NewAlgorithm": {}, "lib.digests.Params": {"Parameters"}}
-	profile.ExcludedTypes["lib.digests.Helper"] = "Encoding helper"
+	profile.ExcludedTypes["lib.digests.Helper"] = Exclusion{Reason: "Encoding helper"}
 	result := MeasureAlgorithms(inventory, entries, profile)
 	if result.Summary.Eligible != 0 || result.Summary.RecognitionPercent != nil || !result.Provisional || result.Unclassified != 1 {
 		t.Fatalf("unknown types must remain visible: %+v", result)

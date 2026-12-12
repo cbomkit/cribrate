@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "Java SecureRandom",
+  "reviewedVersions": ["21"],
   "library": "random",
   "language": "java",
   "artifact": {

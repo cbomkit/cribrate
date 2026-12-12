@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "fo-dicom network TLS entry points",
+  "reviewedVersions": ["5.2.6"],
   "library": "fodicom",
   "language": "csharp",
   "artifact": {

@@ -27,8 +27,10 @@ The request includes the library descriptor, language, requested version,
 inventory namespaces, optional local artifact, artifact cache, optional saved
 inventory, and diagnostic writer. The descriptor comes from the rule manifest,
 with `adapter` and `artifact` overridden by the scope profile when it declares
-them. Cancellation must stop downloads and helper processes. Diagnostics go to
-the writer; stdout belongs to CLI results.
+them. Inventory namespaces come from the profile's package decisions that apply
+to the requested version; decisions bounded to other releases with `since` and
+`until` are dropped before the adapter runs. Cancellation must stop downloads and
+helper processes. Diagnostics go to the writer; stdout belongs to CLI results.
 
 The result must validate against
 [api-inventory.schema.json](../schemas/api-inventory.schema.json), with schema ID

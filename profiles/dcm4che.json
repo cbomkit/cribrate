@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "dcm4che DICOM network TLS configuration",
+  "reviewedVersions": ["5.36.0"],
   "library": "dcm4che",
   "language": "java",
   "artifact": {

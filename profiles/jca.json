@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "Java Cryptography Architecture engines and key specifications",
+  "reviewedVersions": ["21"],
   "library": "jca",
   "language": "java",
   "artifact": {

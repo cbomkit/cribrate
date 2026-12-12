@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "Go standard library cryptographic primitives",
+  "reviewedVersions": ["1.27.5"],
   "library": "gocrypto",
   "language": "go",
   "artifact": {

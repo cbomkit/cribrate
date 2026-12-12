@@ -45,8 +45,8 @@ type Algorithms struct {
 	Selection    []ScopeDecision             `json:"selection"`
 	ByFamily     map[string]AlgorithmSummary `json:"byFamily"`
 	ByPackage    map[string]AlgorithmSummary `json:"byPackage"`
-	// AbsentExplicitTypes lists profile selections the inspected release does not contain.
-	AbsentExplicitTypes []string `json:"absentExplicitTypes"`
+	// Drift lists profile decisions that no longer fit the inspected release.
+	Drift Drift `json:"drift"`
 }
 
 type Gap struct {
@@ -67,6 +67,7 @@ type Report struct {
 	SchemaVersion    int                       `json:"schemaVersion"`
 	Metadata         map[string]any            `json:"metadata"`
 	CoveragePercent  *float64                  `json:"coveragePercent"`
+	ProfileReview    ProfileReview             `json:"profileReview"`
 	Gaps             Gaps                      `json:"gaps"`
 	Algorithms       Algorithms                `json:"algorithms"`
 	Scope            map[string]any            `json:"scope"`
@@ -154,7 +155,7 @@ func classifyType(descriptor Type, profile Profile, inventory Inventory, callabl
 		}
 	}
 	if reason, ok := profile.ExcludedTypes[descriptor.Name]; ok {
-		decision.Reason = reason
+		decision.Reason = reason.Reason
 		return decision, nil
 	}
 
@@ -204,7 +205,7 @@ func classifyType(descriptor Type, profile Profile, inventory Inventory, callabl
 }
 
 func isFactory(member Member, implementation string, profile Profile, inventory Inventory) bool {
-	if !member.Static || !slices.Contains(profile.FactoryMethods, member.Name) {
+	if !member.Static || !slices.Contains(profile.factoryNames(), member.Name) {
 		return false
 	}
 	if member.ReturnType == "" || member.ReturnType == "void" || slices.Contains(inventory.UniversalTypes, member.ReturnType) {
@@ -293,18 +294,7 @@ func MeasureAlgorithms(inventory Inventory, members []MatchedMember, profile Pro
 	}
 	result.Summary = SummarizeAlgorithms(result.Types)
 	result.Provisional = result.Unclassified > 0
-
-	// Explicit selections absent from this release are reported rather than silently dropped.
-	result.AbsentExplicitTypes = []string{}
-	present := map[string]bool{}
-	for _, descriptor := range inventory.Types {
-		present[descriptor.Name] = true
-	}
-	for _, name := range sortedKeys(profile.ExplicitTypes) {
-		if !present[name] {
-			result.AbsentExplicitTypes = append(result.AbsentExplicitTypes, name)
-		}
-	}
+	result.Drift = DetectDrift(inventory, profile, result.Selection)
 	sort.Slice(result.Types, func(i, j int) bool { return result.Types[i].Name < result.Types[j].Name })
 	sort.Slice(result.Selection, func(i, j int) bool { return result.Selection[i].Name < result.Selection[j].Name })
 	return result

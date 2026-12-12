@@ -21,14 +21,14 @@ func NewRootCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(command *cobra.Command, args []string) error {
-			return fmt.Errorf("a command is required; use measure or validate")
+			return fmt.Errorf("a command is required; use measure, review, or validate")
 		},
 	}
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.CompletionOptions.DisableDefaultCmd = true
 
 	// Register the existing commands without process-wide mutable command state.
-	root.AddCommand(newMeasureCommand(), newValidateCommand())
+	root.AddCommand(newMeasureCommand(), newReviewCommand(), newValidateCommand())
 	return root
 }
 

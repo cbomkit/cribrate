@@ -2,6 +2,7 @@
   "$schema": "urn:cbomkit:coverage:scope-profile:1",
   "schemaVersion": 1,
   "name": "MailKit transport security entry points",
+  "reviewedVersions": ["4.8.0"],
   "library": "mailkit",
   "language": "csharp",
   "artifact": {

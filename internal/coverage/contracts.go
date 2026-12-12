@@ -66,6 +66,14 @@ func Validate(data []byte, kind string) error {
 			return err
 		}
 		return validateInventory(inventory)
+	case "scope-profile":
+		var profile Profile
+		if err := json.Unmarshal(data, &profile); err != nil {
+			return err
+		}
+		if err := ValidateProfile(profile); err != nil {
+			return fmt.Errorf("%s: %w", kind, err)
+		}
 	}
 	return nil
 }

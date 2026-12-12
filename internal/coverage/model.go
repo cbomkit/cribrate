@@ -1,6 +1,8 @@
 // Package coverage owns the contracts, rule selection, and declaration coverage calculation.
 package coverage
 
+import "encoding/json"
+
 type Artifact struct {
 	Ecosystem   string `json:"ecosystem"`
 	Coordinates string `json:"coordinates"`
@@ -63,6 +65,7 @@ type Namespace struct {
 	Name      string `json:"name"`
 	Recursive bool   `json:"recursive"`
 	Reason    string `json:"reason,omitempty"`
+	Bounds
 }
 
 type ExplicitType struct {
@@ -73,6 +76,54 @@ type ExplicitType struct {
 	// MethodsOnly counts only the listed methods, ignoring constructors and factories.
 	MethodsOnly bool   `json:"methodsOnly,omitempty"`
 	Source      string `json:"source,omitempty"`
+	Bounds
+}
+
+// Exclusion is a reviewed reason for leaving a type out of the denominator. Profiles
+// write unbounded exclusions as a plain reason string.
+type Exclusion struct {
+	Reason string `json:"reason"`
+	Bounds
+}
+
+func (e Exclusion) MarshalJSON() ([]byte, error) {
+	if !e.bounded() {
+		return json.Marshal(e.Reason)
+	}
+	type plain Exclusion
+	return json.Marshal(plain(e))
+}
+
+func (e *Exclusion) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		*e = Exclusion{}
+		return json.Unmarshal(data, &e.Reason)
+	}
+	type plain Exclusion
+	return json.Unmarshal(data, (*plain)(e))
+}
+
+// FactoryMethod is a static factory name, written as a plain string when unbounded.
+type FactoryMethod struct {
+	Name string `json:"name"`
+	Bounds
+}
+
+func (f FactoryMethod) MarshalJSON() ([]byte, error) {
+	if !f.bounded() {
+		return json.Marshal(f.Name)
+	}
+	type plain FactoryMethod
+	return json.Marshal(plain(f))
+}
+
+func (f *FactoryMethod) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		*f = FactoryMethod{}
+		return json.Unmarshal(data, &f.Name)
+	}
+	type plain FactoryMethod
+	return json.Unmarshal(data, (*plain)(f))
 }
 
 type Profile struct {
@@ -86,14 +137,17 @@ type Profile struct {
 	Adapter  string    `json:"adapter,omitempty"`
 	Artifact *Artifact `json:"artifact,omitempty"`
 	// TypeSelection is "contracts" (default) or "explicit"; explicit counts only explicitTypes.
-	TypeSelection       string                  `json:"typeSelection,omitempty"`
+	TypeSelection string `json:"typeSelection,omitempty"`
+	// ReviewedVersions lists the releases whose public API this profile was checked against.
+	// Measuring another release is reported as unreviewed, with the nearest reviewed release.
+	ReviewedVersions    []string                `json:"reviewedVersions,omitempty"`
 	Packages            []Namespace             `json:"packages"`
 	InventoryPackages   []Namespace             `json:"inventoryPackages,omitempty"`
 	Families            map[string][]string     `json:"families"`
 	ExplicitTypes       map[string]ExplicitType `json:"explicitTypes"`
-	FactoryMethods      []string                `json:"factoryMethods"`
+	FactoryMethods      []FactoryMethod         `json:"factoryMethods"`
 	SupportingContracts []string                `json:"supportingContracts"`
-	ExcludedTypes       map[string]string       `json:"excludedTypes"`
+	ExcludedTypes       map[string]Exclusion    `json:"excludedTypes"`
 	ExcludedPackages    []Namespace             `json:"excludedPackages,omitempty"`
 	Notes               []string                `json:"notes"`
 }

@@ -19,7 +19,7 @@ import (
 	"github.com/cbomkit/cbomkit-coverage-cli/internal/coverage"
 )
 
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 type Options struct {
 	Rules         string
@@ -51,6 +51,79 @@ func AdapterNames() []string {
 	return names
 }
 
+// inspection holds validated inputs and the inventory of one library release.
+type inspection struct {
+	manifest     coverage.Manifest
+	profile      coverage.Profile
+	resolved     coverage.Profile
+	library      coverage.Library
+	inventory    coverage.Inventory
+	ruleBytes    []byte
+	profileBytes []byte
+}
+
+// LoadProfile validates a scope profile, including version bounds, and decodes it.
+func LoadProfile(path string) (coverage.Profile, []byte, error) {
+	var profile coverage.Profile
+	data, err := coverage.Load(path, "scope-profile", &profile)
+	if err != nil {
+		return coverage.Profile{}, nil, err
+	}
+	return profile, data, nil
+}
+
+func inspect(ctx context.Context, options Options, log io.Writer) (inspection, error) {
+	// Validate both public inputs before resolving a library or starting acquisition.
+	var result inspection
+	var err error
+	result.ruleBytes, err = coverage.Load(options.Rules, "rule-manifest", &result.manifest)
+	if err != nil {
+		return inspection{}, err
+	}
+	result.profile, result.profileBytes, err = LoadProfile(options.Profile)
+	if err != nil {
+		return inspection{}, err
+	}
+	result.library, err = coverage.ProfileLibrary(result.manifest, result.profile)
+	if err != nil {
+		return inspection{}, err
+	}
+	if result.profile.Language != result.manifest.Language {
+		return inspection{}, fmt.Errorf("profile language %q must match the rule manifest language %q", result.profile.Language, result.manifest.Language)
+	}
+
+	// Decisions bounded to other releases neither scope inspection nor enter scoring.
+	result.resolved = result.profile.ForVersion(options.Version)
+	if len(result.resolved.Packages) == 0 {
+		return inspection{}, fmt.Errorf("no profile package applies to version %s", options.Version)
+	}
+
+	// Ecosystem inspection is the only replaceable step in the measurement pipeline.
+	inspector, ok := Adapters()[result.library.Adapter]
+	if !ok {
+		return inspection{}, fmt.Errorf("unsupported ecosystem adapter %q; currently available: %s", result.library.Adapter, strings.Join(AdapterNames(), ", "))
+	}
+	namespaces := result.resolved.InventoryPackages
+	if len(namespaces) == 0 {
+		namespaces = result.resolved.Packages
+	}
+	result.inventory, err = inspector.Inventory(ctx, adapter.Request{
+		Library: result.library, Language: result.manifest.Language, Version: options.Version, Namespaces: namespaces,
+		ArtifactPath: options.Artifact, CacheDirectory: options.Cache, InventoryPath: options.Inventory, Log: log,
+	})
+	if err != nil {
+		return inspection{}, err
+	}
+
+	// A profile cannot score namespaces that were omitted from artifact inspection.
+	for _, scope := range result.resolved.Packages {
+		if !coverage.CoversNamespace(scope, result.inventory.Namespaces, result.inventory.NamespaceSeparator) {
+			return inspection{}, fmt.Errorf("inventory does not cover profile package %q; broaden inventoryPackages", scope.Name)
+		}
+	}
+	return result, nil
+}
+
 func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Report, error) {
 	// Keep the report and optional inventory as separate published artifacts.
 	if options.SaveInventory != "" {
@@ -66,65 +139,28 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 			return coverage.Report{}, fmt.Errorf("report and inventory destinations must be different")
 		}
 	}
-
-	// Validate both public inputs before resolving a library or starting acquisition.
-	var manifest coverage.Manifest
-	ruleBytes, err := coverage.Load(options.Rules, "rule-manifest", &manifest)
+	inspected, err := inspect(ctx, options, log)
 	if err != nil {
 		return coverage.Report{}, err
 	}
-	var profile coverage.Profile
-	profileBytes, err := coverage.Load(options.Profile, "scope-profile", &profile)
+	selected, err := coverage.SelectRules(inspected.manifest, inspected.library.ID, options.Version)
 	if err != nil {
 		return coverage.Report{}, err
-	}
-	library, err := coverage.ProfileLibrary(manifest, profile)
-	if err != nil {
-		return coverage.Report{}, err
-	}
-	if profile.Language != manifest.Language {
-		return coverage.Report{}, fmt.Errorf("profile language %q must match the rule manifest language %q", profile.Language, manifest.Language)
-	}
-	selected, err := coverage.SelectRules(manifest, library.ID, options.Version)
-	if err != nil {
-		return coverage.Report{}, err
-	}
-
-	// Ecosystem inspection is the only replaceable step in the measurement pipeline.
-	inspector, ok := Adapters()[library.Adapter]
-	if !ok {
-		return coverage.Report{}, fmt.Errorf("unsupported ecosystem adapter %q; currently available: %s", library.Adapter, strings.Join(AdapterNames(), ", "))
-	}
-	namespaces := profile.InventoryPackages
-	if namespaces == nil {
-		namespaces = profile.Packages
-	}
-	inventory, err := inspector.Inventory(ctx, adapter.Request{
-		Library: library, Language: manifest.Language, Version: options.Version, Namespaces: namespaces,
-		ArtifactPath: options.Artifact, CacheDirectory: options.Cache, InventoryPath: options.Inventory, Log: log,
-	})
-	if err != nil {
-		return coverage.Report{}, err
-	}
-
-	// A profile cannot score namespaces that were omitted from artifact inspection.
-	for _, scope := range profile.Packages {
-		if !coverage.CoversNamespace(scope, inventory.Namespaces, inventory.NamespaceSeparator) {
-			return coverage.Report{}, fmt.Errorf("inventory does not cover profile package %q; broaden inventoryPackages", scope.Name)
-		}
 	}
 
 	// Attribute results to the exact inputs, adapter, and runtime before publishing.
+	inventory := inspected.inventory
 	metadata := map[string]any{
-		"toolVersion": Version, "library": library, "version": options.Version, "detector": manifest.Detector,
+		"toolVersion": Version, "library": inspected.library, "version": options.Version, "detector": inspected.manifest.Detector,
 		"generatedAt": time.Now().UTC().Format(time.RFC3339Nano), "artifactSha256": inventory.ArtifactSHA256,
 		"inventoryRuntime": inventory.Runtime, "inventoryAdapter": inventory.Adapter,
-		"ruleManifestSha256": coverage.SHA256(ruleBytes), "profileSha256": coverage.SHA256(profileBytes),
+		"ruleManifestSha256": coverage.SHA256(inspected.ruleBytes), "profileSha256": coverage.SHA256(inspected.profileBytes),
 	}
 	if inventory.Language == "java" {
 		metadata["inventoryJavaVersion"] = inventory.Runtime.Version
 	}
-	report := coverage.BuildReport(inventory, selected, profile, metadata)
+	report := coverage.BuildReport(inventory, selected, inspected.resolved, metadata)
+	report.ProfileReview = inspected.profile.Review(options.Version)
 	if options.SaveInventory != "" {
 		if err := coverage.WriteJSON(options.SaveInventory, inventory); err != nil {
 			return coverage.Report{}, err
@@ -134,6 +170,58 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 		return coverage.Report{}, err
 	}
 	return report, nil
+}
+
+// ReviewResult lists the profile decisions needed before a release can be marked reviewed.
+type ReviewResult struct {
+	SchemaVersion int                    `json:"schemaVersion"`
+	Profile       string                 `json:"profile"`
+	Library       string                 `json:"library"`
+	Review        coverage.ProfileReview `json:"review"`
+	Drift         coverage.Drift         `json:"drift"`
+	// Candidates are unclassified types with the families their contracts suggest.
+	Candidates      []Candidate `json:"candidates"`
+	ArtifactSHA256  string      `json:"artifactSha256"`
+	ArtifactVersion string      `json:"artifactVersion"`
+}
+
+type Candidate struct {
+	Name        string   `json:"name"`
+	Package     string   `json:"package"`
+	EntryPoints []string `json:"entryPoints"`
+}
+
+// Review inspects one release and reports how its API differs from the profile's decisions.
+func Review(ctx context.Context, options Options, log io.Writer) (ReviewResult, error) {
+	inspected, err := inspect(ctx, options, log)
+	if err != nil {
+		return ReviewResult{}, err
+	}
+	algorithms := coverage.MeasureAlgorithms(inspected.inventory, coverage.Unmatched(inspected.inventory), inspected.resolved)
+	result := ReviewResult{
+		SchemaVersion: 1, Profile: inspected.profile.Name, Library: inspected.library.ID,
+		Review: inspected.profile.Review(options.Version), Drift: algorithms.Drift, Candidates: []Candidate{},
+		ArtifactSHA256: inspected.inventory.ArtifactSHA256, ArtifactVersion: inspected.inventory.ArtifactVersion,
+	}
+	namespaces := map[string]string{}
+	for _, descriptor := range inspected.inventory.Types {
+		namespaces[descriptor.Name] = descriptor.Namespace
+	}
+	for _, name := range algorithms.Drift.Unclassified {
+		candidate := Candidate{Name: name, Package: namespaces[name], EntryPoints: []string{}}
+		for _, member := range inspected.inventory.Members {
+			if member.Owner == name && (member.Kind == "constructor" || member.Static) {
+				candidate.EntryPoints = append(candidate.EntryPoints, coverage.Signature(member))
+			}
+		}
+		result.Candidates = append(result.Candidates, candidate)
+	}
+	if options.Output != "" {
+		if err := coverage.WriteJSON(options.Output, result); err != nil {
+			return ReviewResult{}, err
+		}
+	}
+	return result, nil
 }
 
 func canonicalPath(path string) (string, error) {

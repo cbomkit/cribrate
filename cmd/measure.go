@@ -36,9 +36,7 @@ func newMeasureCommand() *cobra.Command {
 			if report.Algorithms.Provisional {
 				fmt.Fprintf(command.ErrOrStderr(), "Scope is provisional: %d types need classification\n", report.Algorithms.Unclassified)
 			}
-			if absent := len(report.Algorithms.AbsentExplicitTypes); absent > 0 {
-				fmt.Fprintf(command.ErrOrStderr(), "%d profile types are absent from this release and were not scored\n", absent)
-			}
+			reviewNotice(command.ErrOrStderr(), report.ProfileReview, report.Algorithms.Drift)
 			return nil
 		},
 	}
