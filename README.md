@@ -119,10 +119,10 @@ a selected rule, so a rule reached only through deselected rules is dropped. The
 report's `ruleSelection` records the selected and dropped counts, with dropped
 rules per rule set, and stderr summarizes them.
 
-`library: "platform"` selects only untagged rule sets. Libraries whose rule sets
-are not tagged yet, such as all Python, Go, and C# libraries today, are measured
-this way; they become version-aware when their rule sets are tagged and the
-manifest is re-exported. A profile naming a library no rule set is tagged with is
+`library: "platform"` selects only untagged rule sets: the JDK, Go standard
+library, and .NET rules, and C# libraries whose rule sets are not tagged yet. A
+library becomes version-aware when its rule sets are tagged and the manifest is
+re-exported; only its profile's `library` changes. A profile naming a library no rule set is tagged with is
 rejected, listing the known ids.
 
 ## Included profiles
@@ -137,9 +137,9 @@ rejected, listing the known ids.
 | `jca.json` | java | `platform` | JDK `java.base` | `21` |
 | `ssl.json` | java | `platform` | JDK `java.base` | `21` |
 | `random.json` | java | `platform` | JDK `java.base` | `21` |
-| `pyca-cryptography.json` | python | `platform` | PyPI `cryptography` | `46.0.3` |
+| `pyca-cryptography.json` | python | `cryptography` | PyPI `cryptography` | `46.0.3` |
 | `go-std-crypto.json` | go | `platform` | Go standard library | `1.27.5` |
-| `go-x-crypto.json` | go | `platform` | `golang.org/x/crypto` | `v0.45.0` |
+| `go-x-crypto.json` | go | `golang.org/x/crypto` | `golang.org/x/crypto` | `v0.45.0` |
 | `dotnet-crypto.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
 | `dotnet-tls.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
 | `mailkit.json` | csharp | `platform` | NuGet `MailKit` | `4.8.0` |
@@ -153,8 +153,8 @@ against JDK modules, and the Go rules span the standard library and
 `--artifact` with a JDK home), so `--version 21` must match it.
 
 The `jca`, `ssl`, and `random` profiles select the same platform rules and differ
-only in scope. The Python, Go, and C# profiles use `platform` until their rule
-sets are tagged; then each profile names its library id.
+only in scope, as do the .NET profiles. The C# library profiles (MailKit, Npgsql,
+fo-dicom) use `platform` until their rule sets are tagged.
 
 The C# `openssl` and `schannel` groups detect native APIs, OpenSSL's C functions
 and the Windows SSPI, called through P/Invoke with wildcard receivers. They have

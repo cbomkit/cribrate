@@ -101,7 +101,7 @@ recorded in the report's `metadata.matchingSemantics`.
 | --- | --- | --- | --- |
 | Java | Nominal; non-exact owners include subtypes | Erased types with ancestry; narrower rule types are review | Receiver rules stay on the matched owner |
 | Python | Exact qualified names; `Module.Class(...)` reaches constructors; a function name stands for its return type | `.*` prefix wildcards; unresolved values make mismatches review; keywords bind by name | Unrestricted, as the detector traces values by name |
-| Go | Package names only (`crypto/aes` matches `aes`); pointers ignored | Package-name types; no overloading, so mismatches are review | Unrestricted |
+| Go | Full import paths when both sides have one (`crypto/hkdf` differs from `golang.org/x/crypto/hkdf`), else package names; pointers ignored | Package-name types; no overloading, so mismatches are review | Unrestricted |
 | C# | Simple type names as written in source; no subtype matching for named receivers | Keyword aliases (`int`), argument categories, named and optional binding; known category clashes are rejected | Receiver rules apply to the factory's result type and its subtypes |
 
 The matcher estimates declaration compatibility only. Returning a normalized

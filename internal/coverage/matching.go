@@ -93,6 +93,30 @@ func (m *matcher) normalize(name string) string {
 	return m.semantics.normalize(name)
 }
 
+// packagePath returns a Go owner's import path: the package itself, or a type's package.
+func (m *matcher) packagePath(owner string) string {
+	if m.semantics.Language != "go" {
+		return ""
+	}
+	owner = strings.TrimLeft(owner, "*[]")
+	if index := strings.LastIndex(owner, "/"); index >= 0 {
+		if dot := strings.Index(owner[index:], "."); dot >= 0 {
+			return owner[:index+dot]
+		}
+	}
+	return owner
+}
+
+// distinctPackages mirrors the Go detector, which compares two import paths in full:
+// crypto/hkdf and golang.org/x/crypto/hkdf are different packages despite one name.
+// A rule owner without a path, such as ecdh.Curve, still matches by package name.
+func (m *matcher) distinctPackages(path, ruleOwner string) bool {
+	if path == "" || !strings.Contains(ruleOwner, "/") {
+		return false
+	}
+	return m.packagePath(ruleOwner) != path
+}
+
 // ownerKey ignores Go pointer receivers, which the detector's rules list in both forms.
 func (m *matcher) ownerKey(name string) string {
 	name = m.normalize(name)
@@ -189,6 +213,8 @@ func (m *matcher) parameter(declared, expected string, exact bool) string {
 type callForm struct {
 	name   string
 	owners []string
+	// path is the declaring package's import path where the language compares paths.
+	path string
 }
 
 func (m *matcher) callForms(member Member) []callForm {
@@ -196,7 +222,7 @@ func (m *matcher) callForms(member Member) []callForm {
 	if m.semantics.ClassCallConstructors && member.Kind != "constructor" && member.DeclaredBy != member.Owner {
 		owners = append(owners, m.identities(m.ownerKey(member.DeclaredBy))...)
 	}
-	forms := []callForm{{name: member.Name, owners: owners}}
+	forms := []callForm{{name: member.Name, owners: owners, path: m.packagePath(member.Owner)}}
 
 	// Python constructs classes by calling Module.ClassName, so rules name the module.
 	if m.semantics.ClassCallConstructors && member.Kind == "constructor" {
@@ -210,10 +236,13 @@ func (m *matcher) callForms(member Member) []callForm {
 }
 
 func (m *matcher) ownerMatches(form callForm, rule Rule) bool {
-	for _, expected := range rule.Owners {
-		expected = m.ownerKey(expected)
+	for _, raw := range rule.Owners {
+		expected := m.ownerKey(raw)
 		if expected == "*" {
 			return true
+		}
+		if m.distinctPackages(form.path, raw) {
+			continue
 		}
 		for _, owner := range form.owners {
 			if m.semantics.OwnerHierarchy && m.isType(owner, expected, rule.ExactOwner) {

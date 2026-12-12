@@ -132,6 +132,21 @@ func TestGoSemantics(t *testing.T) {
 	if normalizeGo("*crypto/dsa.Parameters") != "*dsa.Parameters" || normalizeGo("func() golang.org/x/crypto/sha3.SHA3") != "func() sha3.SHA3" {
 		t.Fatal("Go normalization")
 	}
+
+	// Import paths compare in full: same-named packages of different modules do not match,
+	// while rule owners written as a package name still match by name.
+	extract := func(owner string) Member {
+		return withMember(method(owner, "Extract", "[]byte"), func(m *Member) { m.Kind, m.Static, m.ReturnType = "function", true, "[]byte" })
+	}
+	paths := Inventory{Language: "go", Members: []Member{extract("crypto/hkdf"), extract("golang.org/x/crypto/hkdf")}}
+	got = statuses(t, paths, []Rule{declaration("root", "golang.org/x/crypto/hkdf", "Extract", "[]byte")})
+	if !reflect.DeepEqual(got, []string{"missing", "direct"}) {
+		t.Fatalf("full import paths: %v", got)
+	}
+	got = statuses(t, paths, []Rule{declaration("root", "hkdf", "Extract", "[]byte")})
+	if !reflect.DeepEqual(got, []string{"direct", "direct"}) {
+		t.Fatalf("package-name owner: %v", got)
+	}
 }
 
 func TestCSharpSemantics(t *testing.T) {

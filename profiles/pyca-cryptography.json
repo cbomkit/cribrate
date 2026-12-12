@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "name": "pyca/cryptography hazmat primitives and Fernet",
   "reviewedVersions": ["46.0.3"],
-  "library": "platform",
+  "library": "cryptography",
   "language": "python",
   "artifact": {
     "ecosystem": "pypi",

@@ -406,7 +406,7 @@ func limitations(language string) []string {
 			"Rules that name a function as their owner apply to methods of the function's annotated return type.")
 	case "go":
 		return append(common,
-			"Go types compare by package name and type as the detector does; import paths beyond the package name are ignored.",
+			"Go owners compare by full import path when the rule names one, and types by package name and type, as the detector does.",
 			"Go has no overloading; argument type mismatches are review because the detector accepts unresolved arguments.",
 			"Struct literal constructors match when they set any named field of the rule.")
 	case "csharp":
