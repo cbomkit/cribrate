@@ -87,8 +87,8 @@ Each export contains the module's complete rule graph. Every rule names the rule
 set that declares it, and every rule set carries its `@LibraryVersions` tag: a
 library or platform id, whether it is a platform, and a half-open release range
 `[since, until)`. Exports from a `sonar-cryptography` without rule-set tags, or
-that write platform sets without them, are rejected with a hint to re-export.
-Bundle-based library fields in the export are ignored.
+that write platform sets without them, are rejected with a hint to re-export. The
+manifest names no artifacts: each profile declares the artifact it measures.
 
 ## Measure a library version
 
