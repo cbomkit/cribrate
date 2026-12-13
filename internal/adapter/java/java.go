@@ -127,7 +127,7 @@ func (a Adapter) runtimeInventory(ctx context.Context, request adapter.Request) 
 	if !modulesPattern.MatchString(modules) {
 		return coverage.Inventory{}, fmt.Errorf("JDK artifact coordinates must list module names separated by commas")
 	}
-	home := os.Getenv("JAVA_HOME")
+	home := runtimeHome(request.Version, os.Getenv)
 	if request.ArtifactPath != "" {
 		home = request.ArtifactPath
 	}
@@ -151,12 +151,39 @@ func (a Adapter) runtimeInventory(ctx context.Context, request adapter.Request) 
 		_ = json.Unmarshal(data, &raw)
 		home = raw.JavaHome
 	}
+	var probe struct {
+		ArtifactVersion string `json:"artifactVersion"`
+	}
+	if json.Unmarshal(data, &probe) == nil && probe.ArtifactVersion != "" && !runtimeIdentity.SameRelease(request.Version, probe.ArtifactVersion) {
+		feature, _, _ := strings.Cut(request.Version, ".")
+		return coverage.Inventory{}, fmt.Errorf("JDK %s at %s cannot measure release %s; set JAVA_HOME_%s to a JDK %s home", probe.ArtifactVersion, home, request.Version, feature, feature)
+	}
 	digest, err := runtimeDigest(home, modules)
 	if err != nil {
 		return coverage.Inventory{}, err
 	}
 	return finish(data, request, digest, runtimeIdentity)
 }
+
+// runtimeHome selects the JDK for a feature release, so one check can measure several:
+// JAVA_HOME_<feature>, then JAVA_HOME_<feature>_<arch> as actions/setup-java exports
+// it, then JAVA_HOME. The inventory's release check rejects a JDK of another release.
+func runtimeHome(version string, getenv func(string) string) string {
+	feature, _, _ := strings.Cut(version, ".")
+	if featurePattern.MatchString(feature) {
+		if home := getenv("JAVA_HOME_" + feature); home != "" {
+			return home
+		}
+		for _, arch := range []string{"X64", "ARM64", "AARCH64"} {
+			if home := getenv("JAVA_HOME_" + feature + "_" + arch); home != "" {
+				return home
+			}
+		}
+	}
+	return getenv("JAVA_HOME")
+}
+
+var featurePattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // runtimeDigest identifies the JDK release and selected modules without hashing the
 // full module image: the release file and module list pin the inspected API.
@@ -351,7 +378,7 @@ func run(ctx context.Context, java, artifact string, classpath []string, request
 	command := exec.CommandContext(ctx, java, args...)
 	command.Stdout, command.Stderr = request.Log, request.Log
 	if err := command.Run(); err != nil {
-		return nil, fmt.Errorf("Java inventory failed (JDK 21+ required): %w", err)
+		return nil, fmt.Errorf("Java inventory failed (JDK 17+ required): %w", err)
 	}
 	return os.ReadFile(output)
 }

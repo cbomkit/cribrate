@@ -217,8 +217,34 @@
           "methods": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object",
+                  "description": "A listed method bounded to the releases that declare it",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "since": {
+                      "$ref": "#/$defs/version",
+                      "description": "First release that declares the method, inclusive"
+                    },
+                    "until": {
+                      "$ref": "#/$defs/version",
+                      "description": "First release that no longer declares the method, exclusive"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             }
           },
           "creationTypes": {

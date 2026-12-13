@@ -78,7 +78,7 @@ func DetectDrift(inventory Inventory, profile Profile, selection []ScopeDecision
 		}
 		explicit := profile.ExplicitTypes[name]
 		owners := append([]string{name}, explicit.CreationTypes...)
-		for _, method := range explicit.Methods {
+		for _, method := range explicit.MethodNames() {
 			found := false
 			for _, owner := range owners {
 				found = found || declared[owner][method]

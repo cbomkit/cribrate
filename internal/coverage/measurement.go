@@ -221,7 +221,7 @@ func entryPoints(name string, byOwner map[string][]MatchedMember, profile Profil
 	entries := []MatchedMember{}
 	for _, owner := range creationTypes {
 		for _, member := range byOwner[owner] {
-			listed := slices.Contains(explicit.Methods, member.Name) && (member.Static || explicit.MethodsOnly)
+			listed := slices.Contains(explicit.MethodNames(), member.Name) && (member.Static || explicit.MethodsOnly)
 			creation := member.Kind == "constructor" || isFactory(member.Member, name, profile, inventory)
 			if listed || creation && !explicit.MethodsOnly {
 				entries = append(entries, member)

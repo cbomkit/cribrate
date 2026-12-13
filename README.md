@@ -53,7 +53,7 @@ Python artifacts needs a runtime; measuring a saved inventory needs none:
 
 | Language | Needs |
 | --- | --- |
-| Java | JDK 21+ (`java` on `PATH` or `JAVA_HOME`) |
+| Java | JDK 17+ (`java` on `PATH` or `JAVA_HOME`; `JAVA_HOME_<release>` per measured JDK release) |
 | Python | Python 3.9+ (`python3`, or set `CRIBRATE_PYTHON`) |
 | Go | Nothing |
 | C# | Nothing |

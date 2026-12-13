@@ -81,7 +81,7 @@ type Namespace struct {
 type ExplicitType struct {
 	Family        string   `json:"family"`
 	Reason        string   `json:"reason"`
-	Methods       []string `json:"methods,omitempty"`
+	Methods       []Method `json:"methods,omitempty"`
 	CreationTypes []string `json:"creationTypes,omitempty"`
 	// MethodsOnly counts only the listed methods, ignoring constructors and factories.
 	MethodsOnly bool   `json:"methodsOnly,omitempty"`
@@ -111,6 +111,39 @@ func (e *Exclusion) UnmarshalJSON(data []byte) error {
 	}
 	type plain Exclusion
 	return json.Unmarshal(data, (*plain)(e))
+}
+
+// Method is a listed entry point of an explicit type, written as a plain name when
+// unbounded. Bounds exclude it at releases that do not declare it yet or any more.
+type Method struct {
+	Name string `json:"name"`
+	Bounds
+}
+
+func (m Method) MarshalJSON() ([]byte, error) {
+	if !m.bounded() {
+		return json.Marshal(m.Name)
+	}
+	type plain Method
+	return json.Marshal(plain(m))
+}
+
+func (m *Method) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		*m = Method{}
+		return json.Unmarshal(data, &m.Name)
+	}
+	type plain Method
+	return json.Unmarshal(data, (*plain)(m))
+}
+
+// MethodNames lists the explicit type's method names, including bounded ones.
+func (e ExplicitType) MethodNames() []string {
+	names := make([]string, len(e.Methods))
+	for index, method := range e.Methods {
+		names[index] = method.Name
+	}
+	return names
 }
 
 // FactoryMethod is a static factory name, written as a plain string when unbounded.
