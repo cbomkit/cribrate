@@ -42,22 +42,24 @@ func TestBounds(t *testing.T) {
 func TestBoundedDecisionsJSON(t *testing.T) {
 	// Unbounded decisions keep their compact string form; bounded ones use objects.
 	input := `{"excludedTypes": {"a.Helper": "Helper", "a.Old": {"reason": "Removed", "until": "1.84"}},
-		"factoryMethods": ["getInstance", {"name": "create", "since": "2.0"}]}`
+		"factoryMethods": ["getInstance", {"name": "create", "since": "2.0"}],
+		"explicitTypes": {"a.Hash": {"family": "Digest", "reason": "Hash", "methods": ["digest", {"name": "digestOnce", "since": "1.84"}]}}}`
 	var profile Profile
 	if err := json.Unmarshal([]byte(input), &profile); err != nil {
 		t.Fatal(err)
 	}
-	if profile.ExcludedTypes["a.Old"].Until != "1.84" || profile.ExcludedTypes["a.Helper"].Reason != "Helper" || profile.FactoryMethods[1].Since != "2.0" {
+	if profile.ExcludedTypes["a.Old"].Until != "1.84" || profile.ExcludedTypes["a.Helper"].Reason != "Helper" || profile.FactoryMethods[1].Since != "2.0" || profile.ExplicitTypes["a.Hash"].Methods[1].Since != "1.84" {
 		t.Fatalf("decoded %+v", profile)
 	}
 	data, err := json.Marshal(struct {
 		ExcludedTypes  map[string]Exclusion `json:"excludedTypes"`
 		FactoryMethods []FactoryMethod      `json:"factoryMethods"`
-	}{profile.ExcludedTypes, profile.FactoryMethods})
+		Methods        []Method             `json:"methods"`
+	}{profile.ExcludedTypes, profile.FactoryMethods, profile.ExplicitTypes["a.Hash"].Methods})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"excludedTypes":{"a.Helper":"Helper","a.Old":{"reason":"Removed","until":"1.84"}},"factoryMethods":["getInstance",{"name":"create","since":"2.0"}]}`
+	want := `{"excludedTypes":{"a.Helper":"Helper","a.Old":{"reason":"Removed","until":"1.84"}},"factoryMethods":["getInstance",{"name":"create","since":"2.0"}],"methods":["digest",{"name":"digestOnce","since":"1.84"}]}`
 	if string(data) != want {
 		t.Fatalf("encoded %s", data)
 	}
@@ -67,7 +69,10 @@ func versionedProfile() Profile {
 	profile := fixtureProfile()
 	profile.ReviewedVersions = []string{"1.84", "1.81", "2.0"}
 	profile.Packages = []Namespace{{Name: "lib.digests"}, {Name: "lib.pqc", Bounds: Bounds{Since: "1.84"}}}
-	profile.ExplicitTypes = map[string]ExplicitType{"lib.digests.New": {Family: "Digest", Reason: "Added", Bounds: Bounds{Since: "1.84"}}}
+	profile.ExplicitTypes = map[string]ExplicitType{
+		"lib.digests.New":    {Family: "Digest", Reason: "Added", Bounds: Bounds{Since: "1.84"}},
+		"lib.digests.SHA256": {Family: "Digest", Reason: "Hash", Methods: []Method{{Name: "digest"}, {Name: "digestOnce", Bounds: Bounds{Since: "1.84"}}}},
+	}
 	profile.ExcludedTypes = map[string]Exclusion{"lib.digests.Old": {Reason: "Removed", Bounds: Bounds{Until: "1.84"}}, "lib.digests.Helper": {Reason: "Helper"}}
 	profile.FactoryMethods = []FactoryMethod{{Name: "newInstance"}, {Name: "create", Bounds: Bounds{Since: "2.0"}}}
 	return profile
@@ -91,7 +96,13 @@ func TestProfileForVersion(t *testing.T) {
 	if !reflect.DeepEqual(late.factoryNames(), []string{"newInstance"}) || !reflect.DeepEqual(profile.ForVersion("2.1").factoryNames(), []string{"newInstance", "create"}) {
 		t.Fatal("bounded factory methods")
 	}
-	if len(profile.ExplicitTypes) != 1 || len(profile.Packages) != 2 {
+	if got := early.ExplicitTypes["lib.digests.SHA256"].MethodNames(); !reflect.DeepEqual(got, []string{"digest"}) {
+		t.Fatalf("methods before their release: %v", got)
+	}
+	if got := late.ExplicitTypes["lib.digests.SHA256"].MethodNames(); !reflect.DeepEqual(got, []string{"digest", "digestOnce"}) {
+		t.Fatalf("methods from their release: %v", got)
+	}
+	if len(profile.ExplicitTypes) != 2 || len(profile.Packages) != 2 || len(profile.ExplicitTypes["lib.digests.SHA256"].Methods) != 2 {
 		t.Fatal("resolution mutated the profile")
 	}
 	if err := ValidateProfile(profile); err != nil {
@@ -100,6 +111,11 @@ func TestProfileForVersion(t *testing.T) {
 	profile.ExcludedTypes["lib.digests.Bad"] = Exclusion{Reason: "x", Bounds: Bounds{Since: "1.9", Until: "1.2"}}
 	if err := ValidateProfile(profile); err == nil || !strings.Contains(err.Error(), "lib.digests.Bad") {
 		t.Fatalf("inverted bounds accepted: %v", err)
+	}
+	delete(profile.ExcludedTypes, "lib.digests.Bad")
+	profile.ExplicitTypes["lib.digests.SHA256"] = ExplicitType{Family: "Digest", Reason: "Hash", Methods: []Method{{Name: "digest", Bounds: Bounds{Since: "2.0", Until: "1.84"}}}}
+	if err := ValidateProfile(profile); err == nil || !strings.Contains(err.Error(), "method digest") {
+		t.Fatalf("inverted method bounds accepted: %v", err)
 	}
 }
 
@@ -134,7 +150,7 @@ func TestDetectDrift(t *testing.T) {
 	profile := fixtureProfile()
 	profile.Packages = append(profile.Packages, Namespace{Name: "lib.gone"})
 	profile.ExplicitTypes = map[string]ExplicitType{
-		"lib.digests.SHA256":  {Family: "Digest", Reason: "Hash", Methods: []string{"digestOnce"}},
+		"lib.digests.SHA256":  {Family: "Digest", Reason: "Hash", Methods: []Method{{Name: "digestOnce"}}},
 		"lib.digests.Removed": {Family: "Digest", Reason: "Removed later"},
 	}
 	profile.ExcludedTypes = map[string]Exclusion{"lib.digests.Dropped": {Reason: "Helper"}}

@@ -9,8 +9,10 @@ Profiles declare their artifact, since a detector's rule sets and a library's
 artifacts do not always map one to one. Rules for the JDK's JCA, JSSE, and
 SecureRandom APIs are platform rules measured against JDK modules, and Go rules
 can span the standard library and `golang.org/x/crypto`. JDK profiles measure
-the selected runtime (`JAVA_HOME`, or `--artifact` with a JDK home), so
-`--version 21` must match it. The
+the JDK selected for the requested feature release: `JAVA_HOME_<release>`, such
+as `JAVA_HOME_17`, or `JAVA_HOME_<release>_<arch>` as `actions/setup-java`
+exports it, then `JAVA_HOME`, or `--artifact` with a JDK home. `--version 17`
+must match the selected JDK, so a check can measure several releases. The
 [adapter contract](adapters.md#profile-declared-artifacts) describes the
 `artifact` fields.
 
@@ -91,6 +93,17 @@ writes the review as JSON. Measurement reports the same drift in
 For example, a Bouncy Castle profile reviewed for 1.81 through 1.85.2 grows from
 360 to 403 implementations across those releases. Types added and removed in
 1.84 and 1.85 carry bounds, so each release keeps its own scope.
+
+A listed method can be bounded too, for a function a later release adds to a
+selected package or type. Write it as an object instead of a name:
+
+```json
+"crypto/rsa": {"family": "Asymmetric encryption and signature", "methodsOnly": true,
+  "methods": ["EncryptOAEP", {"name": "EncryptOAEPWithOptions", "since": "1.26"}],
+  "reason": "RSA key generation, encryption, and signatures"}
+```
+
+Earlier releases then neither score the method nor report it as missing.
 
 ## Validation
 

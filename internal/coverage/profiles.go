@@ -34,6 +34,11 @@ func ValidateProfile(profile Profile) error {
 		if err := explicit.validate("explicitTypes " + name); err != nil {
 			return err
 		}
+		for _, method := range explicit.Methods {
+			if err := method.validate("explicitTypes " + name + " method " + method.Name); err != nil {
+				return err
+			}
+		}
 	}
 	for name, exclusion := range profile.ExcludedTypes {
 		if err := exclusion.validate("excludedTypes " + name); err != nil {
@@ -77,6 +82,16 @@ func (p Profile) ForVersion(version string) Profile {
 	resolved.ExplicitTypes = map[string]ExplicitType{}
 	for name, explicit := range p.ExplicitTypes {
 		if within(explicit.Bounds, version) {
+			methods := []Method{}
+			for _, method := range explicit.Methods {
+				if within(method.Bounds, version) {
+					methods = append(methods, method)
+				}
+			}
+			if explicit.Methods == nil {
+				methods = nil
+			}
+			explicit.Methods = methods
 			resolved.ExplicitTypes[name] = explicit
 		}
 	}

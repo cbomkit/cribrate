@@ -146,8 +146,9 @@ A measurement is named after its profile file and release, such as
 `x-crypto-kdf@v0.45.0`. Library releases are immutable, so a change in coverage
 comes from the rules, the profiles, the cribrate version, or the inspecting
 toolchain: Go build tags follow the Go release that builds cribrate, and JDK
-profiles measure the running JDK. Pin all of them in CI, and record baselines
-with the same versions.
+profiles measure the JDK selected for each release (`JAVA_HOME_<release>`, else
+`JAVA_HOME`). Pin all of them in CI, and record baselines with the same
+versions.
 
 ## Exit status
 

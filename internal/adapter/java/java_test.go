@@ -155,8 +155,19 @@ func TestRuntimeInventory(t *testing.T) {
 		t.Fatal("Cipher.getInstance was not inventoried")
 	}
 	request.Version = "1"
-	if _, err := (Adapter{}).Inventory(context.Background(), request); err == nil {
-		t.Fatal("mismatched JDK release accepted")
+	if _, err := (Adapter{}).Inventory(context.Background(), request); err == nil || !strings.Contains(err.Error(), "set JAVA_HOME_1") {
+		t.Fatalf("mismatched JDK release accepted or unexplained: %v", err)
+	}
+}
+
+func TestRuntimeHome(t *testing.T) {
+	// A release-specific JDK wins over JAVA_HOME, so one check measures several releases.
+	env := map[string]string{"JAVA_HOME": "/jdk/default", "JAVA_HOME_17": "/jdk/17", "JAVA_HOME_25_X64": "/jdk/25"}
+	getenv := func(name string) string { return env[name] }
+	for version, want := range map[string]string{"17": "/jdk/17", "17.0.2": "/jdk/17", "25": "/jdk/25", "21": "/jdk/default", "../x": "/jdk/default"} {
+		if got := runtimeHome(version, getenv); got != want {
+			t.Errorf("runtimeHome(%q) = %q, want %q", version, got, want)
+		}
 	}
 }
 

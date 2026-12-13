@@ -8,7 +8,7 @@ adapter that translates native names into the vocabulary used by the language's
 
 | Adapter | Languages | Artifact sources | Inspection |
 | --- | --- | --- | --- |
-| `java` | Java | Maven repositories, local JARs, the running JDK (`jdk`) | Embedded `LibraryApiInventory.java`, JDK 21+ |
+| `java` | Java | Maven repositories, local JARs, a JDK per release (`jdk`) | Embedded `LibraryApiInventory.java`, JDK 17+ |
 | `python` | Python | PyPI wheels and sdists, local archives or source trees | Embedded `inventory.py`, Python 3.9+, never imports the package |
 | `go` | Go | go.dev source releases (`std`), proxy.golang.org module zips, local trees | `go/parser` in the CLI, no toolchain needed |
 | `csharp` | C# | NuGet packages, including `Microsoft.NETCore.App.Ref` | ECMA-335 metadata reader in the CLI, no .NET SDK needed |
@@ -133,7 +133,7 @@ PyPI SHA-256 digests, Go module zip layout, Go release `VERSION`, and NuGet
 | Adapter | Requested version | Verified against |
 | --- | --- | --- |
 | `java` (Maven) | Numeric release, trailing zeros equivalent | `Implementation-Version`, `Bundle-Version`, Maven `pom.properties`, else the downloaded coordinates |
-| `java` (JDK) | Feature release such as `21` | `Runtime.version()` of the selected JDK; updates match |
+| `java` (JDK) | Feature release such as `21` | `Runtime.version()` of the JDK in `JAVA_HOME_<release>`, else `JAVA_HOME`; updates match |
 | `python` | PEP 440 release such as `46.0.3` | `Version` in wheel `METADATA` or sdist `PKG-INFO` |
 | `go` (std) | Go release such as `1.24.0` | `VERSION` in the source release or GOROOT |
 | `go` (module) | Module version such as `v0.45.0` | Module proxy path and `go.mod` module path |

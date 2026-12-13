@@ -79,7 +79,7 @@ func TestPackageBoundaries(t *testing.T) {
 
 func TestStaticAPIAndBuilders(t *testing.T) {
 	profile := fixtureProfile()
-	profile.ExplicitTypes["lib.digests.SCrypt"] = ExplicitType{Family: "Password hashing", Methods: []string{"generate"}, Reason: "Static API"}
+	profile.ExplicitTypes["lib.digests.SCrypt"] = ExplicitType{Family: "Password hashing", Methods: []Method{{Name: "generate"}}, Reason: "Static API"}
 	static := withMember(method("lib.digests.SCrypt", "generate"), func(m *Member) { m.Static, m.ReturnType = true, "byte[]" })
 	entries := []MatchedMember{scored(static, "missing")}
 	if got := MeasureAlgorithms(fixtureInventory(entries), entries, profile).Summary.Missing; got != 1 {

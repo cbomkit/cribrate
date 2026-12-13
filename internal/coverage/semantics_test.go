@@ -236,9 +236,9 @@ func TestExplicitSelectionAndModules(t *testing.T) {
 	profile := fixtureProfile()
 	profile.Packages = []Namespace{{Name: "lib", Recursive: true}}
 	profile.ExplicitTypes = map[string]ExplicitType{
-		"lib.hashes":        {Family: "Digest", Reason: "Module functions", Methods: []string{"sha256"}, MethodsOnly: true},
-		"lib.hashes.Engine": {Family: "Digest", Reason: "Engine", Methods: []string{"digest"}, MethodsOnly: true},
-		"lib.hashes.Base":   {Family: "Digest", Reason: "Abstract factory", Methods: []string{"create"}},
+		"lib.hashes":        {Family: "Digest", Reason: "Module functions", Methods: []Method{{Name: "sha256"}}, MethodsOnly: true},
+		"lib.hashes.Engine": {Family: "Digest", Reason: "Engine", Methods: []Method{{Name: "digest"}}, MethodsOnly: true},
+		"lib.hashes.Base":   {Family: "Digest", Reason: "Abstract factory", Methods: []Method{{Name: "create"}}},
 		"lib.absent":        {Family: "Digest", Reason: "Added later"},
 	}
 
