@@ -6,11 +6,7 @@ import (
 	"strings"
 )
 
-// PlatformLibrary selects only untagged rule sets, such as JCA or a module whose
-// libraries are not yet tagged with @LibraryVersions.
-const PlatformLibrary = "platform"
-
-// Tags maps each declaring rule set to its @LibraryVersions tag; untagged sets are absent.
+// Tags maps each declaring rule set to its @LibraryVersions tag.
 func Tags(manifest Manifest) map[string]LibraryTag {
 	tags := map[string]LibraryTag{}
 	for _, set := range manifest.RuleSets {
@@ -21,7 +17,7 @@ func Tags(manifest Manifest) map[string]LibraryTag {
 	return tags
 }
 
-// TaggedLibraries lists the library ids declared by the manifest's rule sets.
+// TaggedLibraries lists the library and platform ids declared by the manifest's rule sets.
 func TaggedLibraries(manifest Manifest) []string {
 	seen := map[string]bool{}
 	for _, tag := range Tags(manifest) {
@@ -33,9 +29,8 @@ func TaggedLibraries(manifest Manifest) []string {
 // ProfileLibrary describes the artifact a profile measures. Acquisition comes from the
 // profile alone; the manifest supplies only the language and the rule-set tags.
 func ProfileLibrary(manifest Manifest, profile Profile) (Library, error) {
-	if profile.Library != PlatformLibrary && !slicesContains(TaggedLibraries(manifest), profile.Library) {
-		known := append([]string{PlatformLibrary}, TaggedLibraries(manifest)...)
-		return Library{}, fmt.Errorf("library %q is not tagged by any rule set in the %s manifest; known libraries: %s", profile.Library, manifest.Language, strings.Join(known, ", "))
+	if !slicesContains(TaggedLibraries(manifest), profile.Library) {
+		return Library{}, fmt.Errorf("library %q is not tagged by any rule set in the %s manifest; known libraries: %s", profile.Library, manifest.Language, strings.Join(TaggedLibraries(manifest), ", "))
 	}
 	library := Library{ID: profile.Library, Adapter: profile.Adapter}
 	if library.Adapter == "" {
@@ -53,14 +48,12 @@ func slicesContains(values []string, value string) bool {
 	return index < len(values) && values[index] == value
 }
 
-// selects mirrors the engine's LibrarySelection for one library release: untagged sets
-// always run, and a tagged set runs only for its own library within its range.
-func selects(tag LibraryTag, tagged bool, library, version string) (bool, error) {
-	if !tagged {
-		return true, nil
-	}
+// selects mirrors the engine's LibrarySelection for one release of one library or
+// platform: a set of the selected id runs within its range; another platform's set
+// runs, as the selection does not name its platform; another library's set does not.
+func selects(tag LibraryTag, library, version string) (bool, error) {
 	if *tag.Library != library {
-		return false, nil
+		return tag.Platform, nil
 	}
 	bounds := Bounds{}
 	if tag.Since != nil {
@@ -94,8 +87,11 @@ func SelectRules(manifest Manifest, library, version string) (Selection, error) 
 		if rule.DeclaringRuleSet == nil {
 			return false, fmt.Errorf("rule %s has no declaring rule set; re-export the manifest with a current sonar-cryptography", id)
 		}
-		tag, tagged := tags[*rule.DeclaringRuleSet]
-		result, err := selects(tag, tagged, library, version)
+		tag, ok := tags[*rule.DeclaringRuleSet]
+		if !ok {
+			return false, fmt.Errorf("rule set %s has no library", *rule.DeclaringRuleSet)
+		}
+		result, err := selects(tag, library, version)
 		if err != nil {
 			return false, fmt.Errorf("rule set %s: %w", *rule.DeclaringRuleSet, err)
 		}

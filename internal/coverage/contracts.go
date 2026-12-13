@@ -109,23 +109,34 @@ func Load(path, kind string, target any) ([]byte, error) {
 	return data, nil
 }
 
-// requireRuleSetTags rejects exports that predate rule-set tags with one actionable error
-// instead of one schema violation per rule.
+// requireRuleSetTags rejects exports that predate rule-set tags, or that write platform
+// sets without versions, with one actionable error instead of one schema violation per
+// rule or set.
 func requireRuleSetTags(data []byte) error {
 	var header struct {
 		Rules []struct {
 			DeclaringRuleSet *string `json:"declaringRuleSet"`
 		} `json:"rules"`
+		RuleSets []struct {
+			Versions map[string]any `json:"versions"`
+		} `json:"ruleSets"`
 	}
 	if json.Unmarshal(data, &header) != nil || len(header.Rules) == 0 {
 		return nil
 	}
+	declared := false
 	for _, rule := range header.Rules {
-		if rule.DeclaringRuleSet != nil {
-			return nil
+		declared = declared || rule.DeclaringRuleSet != nil
+	}
+	if !declared {
+		return fmt.Errorf("rule-manifest: no rule records its declaringRuleSet; re-export with a sonar-cryptography that exports rule-set tags (coverage/export-rule-manifest.py)")
+	}
+	for _, set := range header.RuleSets {
+		if _, platform := set.Versions["platform"]; set.Versions == nil || !platform {
+			return fmt.Errorf("rule-manifest: a rule set has no versions or no platform flag; re-export with a sonar-cryptography that tags platform rule sets (coverage/export-rule-manifest.py)")
 		}
 	}
-	return fmt.Errorf("rule-manifest: no rule records its declaringRuleSet; re-export with a sonar-cryptography that exports rule-set tags (coverage/export-rule-manifest.py)")
+	return nil
 }
 
 func validateManifest(manifest Manifest) error {
@@ -165,17 +176,18 @@ func validateManifest(manifest Manifest) error {
 		}
 	}
 
-	// Tags must be ordered ranges the engine would accept.
+	// Tags must be ordered ranges the engine would accept, and an id is either a library
+	// or a platform, as the engine requires.
+	platforms := map[string]bool{}
 	for _, set := range manifest.RuleSets {
-		if set.Versions == nil {
-			continue
+		if set.Versions == nil || set.Versions.Library == nil || *set.Versions.Library == "" {
+			return fmt.Errorf("rule set %s has no library", set.ID)
 		}
-		if set.Versions.Library == nil || *set.Versions.Library == "" {
-			return fmt.Errorf("rule set %s has versions without a library", set.ID)
+		library := *set.Versions.Library
+		if platform, seen := platforms[library]; seen && platform != set.Versions.Platform {
+			return fmt.Errorf("rule set %s declares %q as a %s, another set as a %s", set.ID, library, kindOf(set.Versions.Platform), kindOf(platform))
 		}
-		if *set.Versions.Library == PlatformLibrary {
-			return fmt.Errorf("rule set %s uses the reserved library id %q", set.ID, PlatformLibrary)
-		}
+		platforms[library] = set.Versions.Platform
 		bounds := Bounds{}
 		if set.Versions.Since != nil {
 			bounds.Since = *set.Versions.Since
@@ -301,4 +313,11 @@ func WriteJSON(path string, document any) error {
 		_, err := writer.Write(append(data, '\n'))
 		return err
 	})
+}
+
+func kindOf(platform bool) string {
+	if platform {
+		return "platform"
+	}
+	return "library"
 }
