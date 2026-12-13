@@ -6,13 +6,15 @@
 reports what falls through. It measures declared crypto-library recognition
 using a detector's rule manifest, a library scope profile, and the actual
 versioned library artifact. The Go command prints a percentage to stdout and
-writes detailed gaps as JSON.
+writes detailed gaps as JSON. `check` measures a suite of profiles and compares
+it with a committed baseline, so CI can fail on lost coverage.
 
 Every language module exported by `sonar-cryptography` is supported: Java,
 Python, Go, and C#. Built-in adapters inspect Maven JARs and JDK modules, PyPI
-wheels and sdists, Go source releases and modules, and NuGet packages. Starter
-scope profiles cover each library the detector targets. The core owns rule
-selection, signature matching, scope decisions, scoring, and reporting.
+wheels and sdists, Go source releases and modules, and NuGet packages. The core
+owns rule selection, signature matching, scope decisions, scoring, and
+reporting. Scope profiles belong to the detector and are supplied at run time;
+`sonar-cryptography` keeps its profiles in `coverage/profiles`.
 
 ## Build
 
@@ -33,23 +35,26 @@ depend on the adapter. Saved inventories can be reused without any of them.
 | `go` | Nothing; sources are parsed in the CLI |
 | `csharp` | Nothing; assembly metadata is read in the CLI |
 
-The CLI does not need a detector checkout at runtime. The scope profile and
-exported rule manifest are supplied as input files.
+The CLI does not need a detector checkout at runtime. The scope profiles and
+exported rule manifests are supplied as input files.
 
 ## Project layout
 
 ```text
-main.go                      Process entry point and shutdown signals
+main.go                      Process entry point, shutdown signals, and exit status
 cmd/
   root.go                    Cobra command tree and execution
   measure.go                 Measurement flags and terminal output
+  check.go                   Suite check against a baseline, Markdown summary
   review.go                  Profile review against a library release
   validate.go                Contract validation command
 internal/
   app/measure.go             Measurement and review workflows, adapter registry, publication
+  app/check.go               Suite measurement and baseline comparison
   coverage/                  Contracts, rule selection, matching, and scoring
     semantics.go             Per-language matching semantics
     profiles.go, drift.go    Version-bounded profile decisions and drift detection
+    baseline.go              Coverage baselines and their comparison
   adapter/
     adapter.go               Adapter interface and shared download/verification helpers
     java/                    JAR and JDK module inspection
@@ -58,9 +63,8 @@ internal/
     csharp/                  NuGet package inspection
       metadata/              ECMA-335 assembly metadata reader
 schemas/                     Embedded JSON Schemas
-profiles/                    Library scope profiles
 testdata/                    Shared contract fixtures
-docs/                        Adapter contract documentation
+docs/                        Adapter contract and CI integration
 ```
 
 Commands handle arguments, help, and terminal output. The application workflow
@@ -70,12 +74,12 @@ live beside the packages they exercise.
 
 ## Export detector rules
 
-The exporter belongs to `sonar-cryptography`. Run it in that checkout once per
-language module.
+The exporter belongs to `sonar-cryptography`, under `coverage/`. Run it in that
+checkout once per language module.
 
 ```sh
 for module in java python go csharp; do
-  python3 tools/export-rule-manifest.py --module $module --output target/$module-rule-manifest.json
+  python3 coverage/export-rule-manifest.py --module $module --output target/$module-rule-manifest.json
 done
 ```
 
@@ -88,12 +92,13 @@ export are ignored.
 
 ## Measure a library version
 
-Pick the profile for a library and the manifest of its language module.
+Pick the profile for a library and the manifest of its language module. The
+examples use the profiles in a `sonar-cryptography` checkout.
 
 ```sh
 bin/cribrate measure \
   --rules /path/to/sonar-cryptography/target/java-rule-manifest.json \
-  --profile profiles/bc-lightweight.json \
+  --profile /path/to/sonar-cryptography/coverage/profiles/bc-lightweight.json \
   --version 1.81 \
   --output output/bcprov-1.81.json
 ```
@@ -137,26 +142,14 @@ rejected, listing the known ids.
 | Go | `golang.org/x/crypto` | standard library |
 | C# | `mailkit`, `npgsql`, `fo-dicom`, `openssl` | .NET base class library, Schannel |
 
-## Included profiles
+## Scope profiles
 
-| Profile | Manifest | Library | Artifact | Example version |
-| --- | --- | --- | --- | --- |
-| `bc-lightweight.json` | java | `bcprov` | `org.bouncycastle:bcprov-jdk18on` | `1.81` |
-| `dcm4che.json` | java | `dcm4che` | `org.dcm4che:dcm4che-net` (dcm4che repository) | `5.36.0` |
-| `auth-nimbus-jose-jwt.json` | java | `nimbus-jose-jwt` | `com.nimbusds:nimbus-jose-jwt` | `10.11.1` |
-| `auth-java-jwt.json` | java | `java-jwt` | `com.auth0:java-jwt` | `4.6.2` |
-| `auth-jjwt.json` | java | `jjwt` | `io.jsonwebtoken:jjwt-api` | `0.13.0` |
-| `jca.json` | java | `platform` | JDK `java.base` | `21` |
-| `ssl.json` | java | `platform` | JDK `java.base` | `21` |
-| `random.json` | java | `platform` | JDK `java.base` | `21` |
-| `pyca-cryptography.json` | python | `cryptography` | PyPI `cryptography` | `46.0.3` |
-| `go-std-crypto.json` | go | `platform` | Go standard library | `1.27.5` |
-| `go-x-crypto.json` | go | `golang.org/x/crypto` | `golang.org/x/crypto` | `v0.45.0` |
-| `dotnet-crypto.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
-| `dotnet-tls.json` | csharp | `platform` | NuGet `Microsoft.NETCore.App.Ref` | `11.0.1` |
-| `mailkit.json` | csharp | `mailkit` | NuGet `MailKit` | `4.8.0` |
-| `npgsql.json` | csharp | `npgsql` | NuGet `Npgsql` | `10.0.0` |
-| `fo-dicom.json` | csharp | `fo-dicom` | NuGet `fo-dicom` | `5.2.6` |
+A profile selects the part of a library's API that the rules are expected to
+recognize. Profiles change with the rules they measure, so they live with the
+detector rather than here: `sonar-cryptography` keeps one per measured library
+API in `coverage/profiles`, listed in the
+[profile catalogue](docs/ci/README.md#profile-catalogue). cribrate 0.4.0 and
+earlier bundled them under `profiles/`.
 
 Profiles declare their artifact, since a library's rules and artifacts do not map
 one to one: the JCA, JSSE, and SecureRandom rules are platform rules measured
@@ -164,19 +157,50 @@ against JDK modules, and the Go rules span the standard library and
 `golang.org/x/crypto`. JDK profiles measure the selected runtime (`JAVA_HOME`, or
 `--artifact` with a JDK home), so `--version 21` must match it.
 
-The `jca`, `ssl`, and `random` profiles select the same platform rules and differ
-only in scope, as do the `dotnet-crypto` and `dotnet-tls` profiles.
-
 The C# OpenSSL and Schannel rules detect native APIs, OpenSSL's C functions and
 the Windows SSPI, called through P/Invoke with wildcard receivers. They have no
 managed artifact to inspect. Measure them with a hand-written inventory supplied
 through `--inventory` and `--artifact`, using `library: "openssl"` for OpenSSL and
 `library: "platform"` for Schannel.
 
-Starter profiles are reviewed selections. New public types appear as unclassified
+Profiles are reviewed selections. New public types appear as unclassified
 until a profile classifies them, which makes the scope provisional. Each profile
 lists the releases it was reviewed against in `reviewedVersions`; see
 [profile versions](#profile-versions).
+
+## Check a profile suite in CI
+
+`check` measures every release in each profile's `reviewedVersions` and compares
+the result with a committed baseline file:
+
+```sh
+bin/cribrate check \
+  --rules /path/to/sonar-cryptography/target/rule-manifests \
+  --profiles /path/to/sonar-cryptography/coverage/profiles \
+  --baseline /path/to/sonar-cryptography/coverage/baseline.json
+```
+
+`--rules` and `--profiles` take files or directories and can repeat; each profile
+uses the manifest of its language. A regression is an entry point that a rule
+covered in the baseline, that is still in scope, and that no rule covers now.
+Profile scope edits change the percentage without being regressions.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | No coverage was lost |
+| 1 | Coverage failed the `--fail-on` policy: `regression` (default), `change`, or `never` |
+| 2 | The check could not run |
+
+`--update` rewrites the baseline with the measurement, and `--save` writes it to
+another file. Only `--update` accepts a missing or invalid baseline, so a gating
+check cannot pass by deleting it. `--output` writes the comparison as JSON,
+`--summary` appends a Markdown summary such as to `$GITHUB_STEP_SUMMARY`, and
+`--reports` writes the full report of every measurement. The baseline contains
+no timestamps or revisions, so unchanged coverage rewrites identical bytes.
+
+[docs/ci](docs/ci/README.md) describes the `sonar-cryptography` integration and
+contains a draft workflow that fails pull requests on lost coverage and commits
+improved baselines from the main branch.
 
 ## Profile versions
 
@@ -208,7 +232,7 @@ each is reviewed, so the percentage reflects detector changes rather than drift.
 ```sh
 bin/cribrate review \
   --rules /path/to/sonar-cryptography/target/java-rule-manifest.json \
-  --profile profiles/bc-lightweight.json \
+  --profile /path/to/sonar-cryptography/coverage/profiles/bc-lightweight.json \
   --version 1.86
 ```
 
@@ -268,9 +292,10 @@ semantics in `metadata.matchingSemantics` and lists language-specific limitation
 Empty denominators produce `N/A` on stdout and JSON `null`. Unclassified types
 make the scope provisional and produce a notice on stderr. Operational logs and
 errors also go to stderr. Successful measurements exit with status 0; invalid
-arguments, failed inspection, and invalid contracts exit with status 2.
+arguments, failed inspection, and invalid contracts exit with status 2. Only
+`check` uses status 1, for coverage that fails its policy.
 
-## Scope profiles and schemas
+## Profile format and schemas
 
 Copy a profile to select package paths, recursion, crypto contracts, creation
 APIs, and reviewed exclusions. `inventoryPackages` can inspect a broader scope
@@ -283,11 +308,12 @@ excluded with a reason. An explicit type's `methods` adds static entry points, a
 engines. `artifact` declares the measured artifact and `adapter` overrides the
 manifest language's adapter.
 
-All three public documents have bundled Draft 2020-12 JSON Schemas.
+All four public documents have bundled Draft 2020-12 JSON Schemas.
 
 - [Rule manifest](schemas/rule-manifest.schema.json)
 - [Scope profile](schemas/scope-profile.schema.json)
 - [API inventory](schemas/api-inventory.schema.json)
+- [Coverage baseline](schemas/coverage-baseline.schema.json)
 
 The CLI validates manifests and profiles before acquisition and validates adapter
 inventories before scoring. Graph references, type identities, member owners,
@@ -298,8 +324,9 @@ and are not compared, so documents written before the rename to cribrate, with
 
 ```sh
 bin/cribrate validate rule-manifest /path/to/rules.json
-bin/cribrate validate scope-profile profiles/go-std-crypto.json
+bin/cribrate validate scope-profile /path/to/sonar-cryptography/coverage/profiles/go-std-crypto.json
 bin/cribrate validate api-inventory output/bcprov-1.81-api.json
+bin/cribrate validate coverage-baseline /path/to/sonar-cryptography/coverage/baseline.json
 ```
 
 ## Ecosystem adapters
@@ -345,7 +372,9 @@ python3 -m unittest discover -s internal/adapter/python -p 'inventory_test.py'
 Tests cover dependency scopes and cycles, overloads, inheritance, per-language
 matching semantics, named-parameter binding, implementation weighting,
 factories/builders, JSON gaps, contract failures, atomic publication, CLI
-output/help, cache identity, and download failures. Adapter tests build fixtures
+output/help, cache identity, and download failures. Suite checks run offline
+against cached Go module fixtures and cover regressions, gains, scope changes,
+exit statuses, and baseline stability. Adapter tests build fixtures
 for each ecosystem. Live Java tests need JDK tools and skip otherwise; the Go
 adapter also inventories the local GOROOT. `CRIBRATE_TEST_NUGET` and
 `CRIBRATE_TEST_DOTNET_DLL` enable tests against real .NET packages.

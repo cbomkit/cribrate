@@ -19,7 +19,7 @@ import (
 	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
-const Version = "0.4.0"
+const Version = "0.5.0"
 
 type Options struct {
 	Rules         string
@@ -51,16 +51,21 @@ func AdapterNames() []string {
 	return names
 }
 
-// inspection holds validated inputs and the inventory of one library release.
-type inspection struct {
+// inputs are a validated rule manifest and scope profile with their original bytes.
+type inputs struct {
 	manifest     coverage.Manifest
 	profile      coverage.Profile
-	resolved     coverage.Profile
-	library      coverage.Library
-	selection    coverage.Selection
-	inventory    coverage.Inventory
 	ruleBytes    []byte
 	profileBytes []byte
+}
+
+// inspection holds validated inputs and the inventory of one library release.
+type inspection struct {
+	inputs
+	resolved  coverage.Profile
+	library   coverage.Library
+	selection coverage.Selection
+	inventory coverage.Inventory
 }
 
 // LoadProfile validates a scope profile, including version bounds, and decodes it.
@@ -73,18 +78,33 @@ func LoadProfile(path string) (coverage.Profile, []byte, error) {
 	return profile, data, nil
 }
 
-func inspect(ctx context.Context, options Options, log io.Writer) (inspection, error) {
-	// Validate both public inputs before resolving a library or starting acquisition.
-	var result inspection
-	var err error
-	result.ruleBytes, err = coverage.Load(options.Rules, "rule-manifest", &result.manifest)
+func loadManifest(path string) (coverage.Manifest, []byte, error) {
+	var manifest coverage.Manifest
+	data, err := coverage.Load(path, "rule-manifest", &manifest)
 	if err != nil {
-		return inspection{}, err
+		return coverage.Manifest{}, nil, err
+	}
+	return manifest, data, nil
+}
+
+func loadInputs(options Options) (inputs, error) {
+	// Validate both public inputs before resolving a library or starting acquisition.
+	var result inputs
+	var err error
+	result.manifest, result.ruleBytes, err = loadManifest(options.Rules)
+	if err != nil {
+		return inputs{}, err
 	}
 	result.profile, result.profileBytes, err = LoadProfile(options.Profile)
 	if err != nil {
-		return inspection{}, err
+		return inputs{}, err
 	}
+	return result, nil
+}
+
+func inspect(ctx context.Context, loaded inputs, options Options, log io.Writer) (inspection, error) {
+	result := inspection{inputs: loaded}
+	var err error
 	result.library, err = coverage.ProfileLibrary(result.manifest, result.profile)
 	if err != nil {
 		return inspection{}, err
@@ -146,27 +166,17 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 			return coverage.Report{}, fmt.Errorf("report and inventory destinations must be different")
 		}
 	}
-	inspected, err := inspect(ctx, options, log)
+	loaded, err := loadInputs(options)
 	if err != nil {
 		return coverage.Report{}, err
 	}
-	selected := inspected.selection
-
-	// Attribute results to the exact inputs, adapter, and runtime before publishing.
-	inventory := inspected.inventory
-	metadata := map[string]any{
-		"toolVersion": Version, "library": inspected.library, "version": options.Version, "detector": inspected.manifest.Detector,
-		"generatedAt": time.Now().UTC().Format(time.RFC3339Nano), "artifactSha256": inventory.ArtifactSHA256,
-		"inventoryRuntime": inventory.Runtime, "inventoryAdapter": inventory.Adapter,
-		"ruleManifestSha256": coverage.SHA256(inspected.ruleBytes), "profileSha256": coverage.SHA256(inspected.profileBytes),
+	inspected, err := inspect(ctx, loaded, options, log)
+	if err != nil {
+		return coverage.Report{}, err
 	}
-	if inventory.Language == "java" {
-		metadata["inventoryJavaVersion"] = inventory.Runtime.Version
-	}
-	report := coverage.BuildReport(inventory, selected, inspected.resolved, metadata)
-	report.ProfileReview = inspected.profile.Review(options.Version)
+	report := buildReport(inspected, options.Version)
 	if options.SaveInventory != "" {
-		if err := coverage.WriteJSON(options.SaveInventory, inventory); err != nil {
+		if err := coverage.WriteJSON(options.SaveInventory, inspected.inventory); err != nil {
 			return coverage.Report{}, err
 		}
 	}
@@ -174,6 +184,24 @@ func Measure(ctx context.Context, options Options, log io.Writer) (coverage.Repo
 		return coverage.Report{}, err
 	}
 	return report, nil
+}
+
+// buildReport scores an inspected release and attributes the result to its exact
+// inputs, adapter, and runtime.
+func buildReport(inspected inspection, version string) coverage.Report {
+	inventory := inspected.inventory
+	metadata := map[string]any{
+		"toolVersion": Version, "library": inspected.library, "version": version, "detector": inspected.manifest.Detector,
+		"generatedAt": time.Now().UTC().Format(time.RFC3339Nano), "artifactSha256": inventory.ArtifactSHA256,
+		"inventoryRuntime": inventory.Runtime, "inventoryAdapter": inventory.Adapter,
+		"ruleManifestSha256": coverage.SHA256(inspected.ruleBytes), "profileSha256": coverage.SHA256(inspected.profileBytes),
+	}
+	if inventory.Language == "java" {
+		metadata["inventoryJavaVersion"] = inventory.Runtime.Version
+	}
+	report := coverage.BuildReport(inventory, inspected.selection, inspected.resolved, metadata)
+	report.ProfileReview = inspected.profile.Review(version)
+	return report
 }
 
 // ReviewResult lists the profile decisions needed before a release can be marked reviewed.
@@ -197,7 +225,11 @@ type Candidate struct {
 
 // Review inspects one release and reports how its API differs from the profile's decisions.
 func Review(ctx context.Context, options Options, log io.Writer) (ReviewResult, error) {
-	inspected, err := inspect(ctx, options, log)
+	loaded, err := loadInputs(options)
+	if err != nil {
+		return ReviewResult{}, err
+	}
+	inspected, err := inspect(ctx, loaded, options, log)
 	if err != nil {
 		return ReviewResult{}, err
 	}

@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/cbomkit/cribrate/internal/coverage"
 	"github.com/spf13/cobra"
@@ -10,7 +11,7 @@ import (
 
 func newValidateCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "validate <rule-manifest|scope-profile|api-inventory> <file>",
+		Use:   "validate <" + strings.Join(coverage.Contracts, "|") + "> <file>",
 		Short: "Validate a JSON contract",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(command *cobra.Command, args []string) error {

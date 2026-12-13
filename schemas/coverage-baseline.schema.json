@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cbomkit:cribrate:coverage-baseline:1",
+  "title": "cribrate coverage baseline v1",
+  "description": "Committed coverage of a profile suite, compared by cribrate check. Holds no revisions, checksums, or timestamps, so unchanged coverage yields identical bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "toolVersion", "measurements"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schemaVersion": {"const": 1},
+    "toolVersion": {"type": "string", "description": "cribrate release that measured the baseline"},
+    "measurements": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/measurement"}
+    }
+  },
+  "$defs": {
+    "name": {"type": "string", "minLength": 1},
+    "percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+    "count": {"type": "integer", "minimum": 0},
+    "signatures": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "uniqueItems": true
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "version", "library", "language", "coveragePercent", "completePercent", "eligible", "recognized", "complete", "entryPoints", "coveredEntryPoints", "unclassified", "drift", "types"],
+      "properties": {
+        "profile": {"$ref": "#/$defs/name", "description": "Profile file name without .json"},
+        "version": {"$ref": "#/$defs/name", "description": "Measured library release"},
+        "library": {"$ref": "#/$defs/name"},
+        "language": {"$ref": "#/$defs/name"},
+        "coveragePercent": {"$ref": "#/$defs/percent"},
+        "completePercent": {"$ref": "#/$defs/percent"},
+        "eligible": {"$ref": "#/$defs/count"},
+        "recognized": {"$ref": "#/$defs/count"},
+        "complete": {"$ref": "#/$defs/count"},
+        "entryPoints": {"$ref": "#/$defs/count"},
+        "coveredEntryPoints": {"$ref": "#/$defs/count"},
+        "unclassified": {"$ref": "#/$defs/count"},
+        "drift": {"$ref": "#/$defs/count"},
+        "types": {
+          "type": "object",
+          "description": "Scored implementations by name; entry points owned by the type omit the owner prefix",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["covered", "uncovered"],
+            "properties": {
+              "covered": {"$ref": "#/$defs/signatures"},
+              "uncovered": {"$ref": "#/$defs/signatures"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

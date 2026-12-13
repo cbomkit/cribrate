@@ -17,9 +17,12 @@ import (
 
 var compiledSchemas sync.Map
 
+// Contracts lists the JSON documents with bundled schemas.
+var Contracts = []string{"rule-manifest", "scope-profile", "api-inventory", "coverage-baseline"}
+
 func Validate(data []byte, kind string) error {
 	// Compile only trusted embedded schemas; document $schema values never cause fetches.
-	if kind != "rule-manifest" && kind != "scope-profile" && kind != "api-inventory" {
+	if !slices.Contains(Contracts, kind) {
 		return fmt.Errorf("unknown contract %q", kind)
 	}
 	cached, ok := compiledSchemas.Load(kind)
@@ -79,6 +82,14 @@ func Validate(data []byte, kind string) error {
 		if err := ValidateProfile(profile); err != nil {
 			return fmt.Errorf("%s: %w", kind, err)
 		}
+	case "coverage-baseline":
+		var baseline Baseline
+		if err := json.Unmarshal(data, &baseline); err != nil {
+			return err
+		}
+		if err := validateBaseline(baseline); err != nil {
+			return fmt.Errorf("%s: %w", kind, err)
+		}
 	}
 	return nil
 }
@@ -114,7 +125,7 @@ func requireRuleSetTags(data []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("rule-manifest: no rule records its declaringRuleSet; re-export with a sonar-cryptography that exports rule-set tags (tools/export-rule-manifest.py)")
+	return fmt.Errorf("rule-manifest: no rule records its declaringRuleSet; re-export with a sonar-cryptography that exports rule-set tags (coverage/export-rule-manifest.py)")
 }
 
 func validateManifest(manifest Manifest) error {

@@ -175,11 +175,12 @@ func TestCommandHelp(t *testing.T) {
 		args     []string
 		contains []string
 	}{
-		{[]string{"--help"}, []string{"measure", "review", "validate"}},
-		{[]string{"help"}, []string{"measure", "review", "validate"}},
+		{[]string{"--help"}, []string{"measure", "check", "review", "validate"}},
+		{[]string{"help"}, []string{"measure", "check", "review", "validate"}},
 		{[]string{"review", "--help"}, []string{"--rules", "--profile", "--version", "--strict", "reviewedVersions"}},
 		{[]string{"measure", "--help"}, []string{"--rules", "--profile", "--version", "--save-inventory"}},
-		{[]string{"validate", "--help"}, []string{"rule-manifest", "scope-profile", "api-inventory"}},
+		{[]string{"check", "--help"}, []string{"--rules", "--profiles", "--baseline", "--update", "--save", "--fail-on", "--summary", "Exit status"}},
+		{[]string{"validate", "--help"}, []string{"rule-manifest", "scope-profile", "api-inventory", "coverage-baseline"}},
 	}
 	for _, test := range tests {
 		var stdout, stderr bytes.Buffer
