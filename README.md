@@ -64,7 +64,7 @@ internal/
       metadata/              ECMA-335 assembly metadata reader
 schemas/                     Embedded JSON Schemas
 testdata/                    Shared contract fixtures
-docs/                        Adapter contract and CI integration
+docs/                        Adapter contract
 ```
 
 Commands handle arguments, help, and terminal output. The application workflow
@@ -150,8 +150,7 @@ rule set is tagged with is rejected, listing the known ids.
 A profile selects the part of a library's API that the rules are expected to
 recognize. Profiles change with the rules they measure, so they live with the
 detector rather than here: `sonar-cryptography` keeps one per measured library
-API in `coverage/profiles`, listed in the
-[profile catalogue](docs/ci/README.md#profile-catalogue).
+API in `coverage/profiles`.
 
 Profiles declare their artifact, since a library's rules and artifacts do not map
 one to one: the JCA, JSSE, and SecureRandom rules are platform rules measured
@@ -199,10 +198,6 @@ check cannot pass by deleting it. `--output` writes the comparison as JSON,
 `--summary` appends a Markdown summary such as to `$GITHUB_STEP_SUMMARY`, and
 `--reports` writes the full report of every measurement. The baseline contains
 no timestamps or revisions, so unchanged coverage rewrites identical bytes.
-
-[docs/ci](docs/ci/README.md) describes the `sonar-cryptography` integration and
-contains a draft workflow that fails pull requests on lost coverage and commits
-improved baselines from the main branch.
 
 ## Profile versions
 

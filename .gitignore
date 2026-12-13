@@ -8,3 +8,4 @@ output/
 bin/
 .idea/
 *.iml
+.DS_Store
