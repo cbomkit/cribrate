@@ -11,9 +11,6 @@
       "type": "string",
       "minLength": 1
     },
-    "library": {
-      "description": "Bundle-based library catalogue written by the exporter; ignored, as rule selection uses rule-set tags"
-    },
     "detector": {
       "type": "object",
       "properties": {
@@ -73,14 +70,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    "libraries": {
-      "type": "array",
-      "description": "Bundle-based library catalogue written by the exporter; ignored, as rule selection uses rule-set tags"
-    },
-    "libraryRoots": {
-      "type": "object",
-      "description": "Bundle-based library catalogue written by the exporter; ignored, as rule selection uses rule-set tags"
     }
   },
   "required": [
@@ -174,10 +163,6 @@
         },
         "namedParameters": {
           "type": "boolean"
-        },
-        "bundle": {
-          "type": "string",
-          "description": "Detector bundle; informational, not used for selection"
         },
         "context": {
           "type": "string",

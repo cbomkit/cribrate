@@ -70,10 +70,11 @@ func TestManifestContract(t *testing.T) {
 		{"inverted range rejected", func(d map[string]any) {
 			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "platform": false, "since": "2.0", "until": "1.0", "note": ""}
 		}, "must precede"},
-		{"bundle catalogue ignored", func(d map[string]any) {
-			d["libraries"] = []any{map[string]any{"id": "bundle", "adapter": "java", "artifact": nil, "bundles": []string{"Bc"}}}
-			d["libraryRoots"] = map[string]any{"bundle": []string{"constructor"}}
-		}, ""},
+		{"library catalogue rejected", func(d map[string]any) {
+			d["libraries"] = []any{map[string]any{"id": "example", "adapter": "java", "artifact": nil}}
+			d["libraryRoots"] = map[string]any{"example": []string{"constructor"}}
+		}, "carries a library catalogue"},
+		{"rule bundle rejected", func(d map[string]any) { d["rules"].([]any)[0].(map[string]any)["bundle"] = "Bc" }, "rule-manifest"},
 		{"unknown schema field", func(d map[string]any) { d["typo"] = true }, "rule-manifest"},
 	}
 	for _, test := range tests {

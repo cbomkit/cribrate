@@ -37,7 +37,6 @@ type Rule struct {
 	Parameters        []Parameter `json:"parameters"`
 	NamedParameters   bool        `json:"namedParameters"`
 	Children          []string    `json:"children"`
-	Bundle            string      `json:"bundle,omitempty"`
 	Context           string      `json:"context,omitempty"`
 	ContextProperties *string     `json:"contextProperties,omitempty"`
 	DeclaringRuleSet  *string     `json:"declaringRuleSet,omitempty"`
@@ -61,8 +60,8 @@ type RuleSet struct {
 	Versions *LibraryTag `json:"versions"`
 }
 
-// Manifest is a detector module's rule graph. Rule selection uses only the rule-set
-// tags; bundle-based library fields from older exports are accepted and ignored.
+// Manifest is a detector module's rule graph, whose rules are selected by their
+// rule-set tags.
 type Manifest struct {
 	SchemaVersion int            `json:"schemaVersion"`
 	Language      string         `json:"language"`

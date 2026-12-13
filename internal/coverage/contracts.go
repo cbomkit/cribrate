@@ -109,12 +109,14 @@ func Load(path, kind string, target any) ([]byte, error) {
 	return data, nil
 }
 
-// requireRuleSetTags rejects exports that predate rule-set tags, or that write platform
-// sets without versions, with one actionable error instead of one schema violation per
-// rule or set.
+// requireRuleSetTags rejects exports that predate rule-set tags, that write platform
+// sets without versions, or that still carry the library catalogue, with one actionable
+// error instead of one schema violation per rule or set.
 func requireRuleSetTags(data []byte) error {
 	var header struct {
-		Rules []struct {
+		Libraries    json.RawMessage `json:"libraries"`
+		LibraryRoots json.RawMessage `json:"libraryRoots"`
+		Rules        []struct {
 			DeclaringRuleSet *string `json:"declaringRuleSet"`
 		} `json:"rules"`
 		RuleSets []struct {
@@ -123,6 +125,9 @@ func requireRuleSetTags(data []byte) error {
 	}
 	if json.Unmarshal(data, &header) != nil || len(header.Rules) == 0 {
 		return nil
+	}
+	if header.Libraries != nil || header.LibraryRoots != nil {
+		return fmt.Errorf("rule-manifest: the manifest carries a library catalogue (libraries, libraryRoots), which profiles now declare; re-export with a current sonar-cryptography (coverage/export-rule-manifest.py)")
 	}
 	declared := false
 	for _, rule := range header.Rules {
