@@ -3,8 +3,8 @@
 An adapter resolves a specific library artifact and returns its public API
 inventory. The Go core selects detector rules, matches signatures, applies the
 scope profile, and computes percentages and gaps. Each ecosystem has its own
-adapter that translates native names into the vocabulary used by its detector
-language module.
+adapter that translates native names into the vocabulary used by the language's
+[rule manifest](rule-manifest.md).
 
 | Adapter | Languages | Artifact sources | Inspection |
 | --- | --- | --- | --- |
@@ -72,7 +72,7 @@ a new adapter version. Unknown schema versions fail validation.
   them. `declaredBy` records the declaration origin. Exclude synthetic/bridge
   duplicates and universal root-object methods in the adapter.
 - `kind` is `constructor`, `method`, `function`, or `variable`. Constructors use
-  the rule exporter's `<init>` name. Free functions and package-level values use
+  the rule manifest's `<init>` name. Free functions and package-level values use
   their module or package as owner. Go struct literals are constructors whose
   parameters are the exported fields.
 - `parameters` contains canonical declared types in order. Python unions are
@@ -93,9 +93,9 @@ a new adapter version. Unknown schema versions fail validation.
 
 ## Matching semantics by language
 
-The detector's language modules compare calls differently. The core reproduces
-each module's comparison for the inventory language. The selected semantics are
-recorded in the report's `metadata.matchingSemantics`.
+Detector languages compare calls differently. The core reproduces the expected
+comparison for the inventory language. The selected semantics are recorded in
+the report's `metadata.matchingSemantics`.
 
 | Language | Owners | Arguments | Follow-up rules |
 | --- | --- | --- | --- |
@@ -141,10 +141,10 @@ PyPI SHA-256 digests, Go module zip layout, Go release `VERSION`, and NuGet
 
 ## Profile-declared artifacts
 
-Detector libraries do not always correspond to one artifact. The Go rules cover
-the standard library and `golang.org/x/crypto`, and the JCA, JSSE, and
-SecureRandom platform rules target JDK modules. A profile's `artifact` declares
-which artifact it measures:
+Detector libraries do not always correspond to one artifact. Go rules can cover
+the standard library and `golang.org/x/crypto`, and JCA, JSSE, and SecureRandom
+platform rules target JDK modules. A profile's `artifact` declares which
+artifact it measures:
 
 ```json
 "artifact": {
