@@ -178,8 +178,8 @@ plus about 20 seconds for the Maven export.
 
 ## Adopting it
 
-1. Publish cribrate and tag `v0.1.0`, so `go install
-   github.com/cbomkit/cribrate@v0.1.0` works in the workflow, or change the
+1. Publish cribrate and tag `v0.1.1`, so `go install
+   github.com/cbomkit/cribrate@v0.1.1` works in the workflow, or change the
    install step to download a release binary.
 2. Copy the two drafts to their destinations, run
    `coverage/check-rule-coverage.sh --update`, and commit the baseline, the

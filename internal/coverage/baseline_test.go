@@ -76,7 +76,7 @@ func TestCompareBaselinesClassifiesChanges(t *testing.T) {
 
 func TestBaselineEncodingIsStableAndValid(t *testing.T) {
 	percent := 50.0
-	baseline := Baseline{Schema: BaselineSchema, SchemaVersion: 1, ToolVersion: "0.1.0", Measurements: []BaselineMeasurement{
+	baseline := Baseline{Schema: BaselineSchema, SchemaVersion: 1, ToolVersion: "0.1.1", Measurements: []BaselineMeasurement{
 		measurement("p", "1.0", map[string]TypeCoverage{
 			"b.B": {Covered: []string{}, Uncovered: []string{"<init>()"}},
 			"a.A": {Covered: []string{"<init>(java.util.List<T>)"}, Uncovered: []string{}},
