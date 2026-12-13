@@ -43,19 +43,22 @@ type Rule struct {
 	DeclaringRuleSet  *string     `json:"declaringRuleSet,omitempty"`
 }
 
-// LibraryTag is a rule set's @LibraryVersions annotation: the library id and the
-// half-open release range [Since, Until) in which the engine runs the set's rules.
+// LibraryTag is a rule set's @LibraryVersions annotation: the library or platform id,
+// whether it is a platform, and the half-open release range [Since, Until) in which
+// the engine runs the set's rules.
 type LibraryTag struct {
 	Library *string `json:"library"`
-	Since   *string `json:"since"`
-	Until   *string `json:"until"`
-	Note    string  `json:"note"`
+	// Platform marks an API the runtime provides, such as jdk, go or dotnet, whose
+	// sets run under any selection that does not name the platform.
+	Platform bool    `json:"platform"`
+	Since    *string `json:"since"`
+	Until    *string `json:"until"`
+	Note     string  `json:"note"`
 }
 
 type RuleSet struct {
-	ID string `json:"id"`
-	// Versions is absent for platform sets, which run for every library selection.
-	Versions *LibraryTag `json:"versions,omitempty"`
+	ID       string      `json:"id"`
+	Versions *LibraryTag `json:"versions"`
 }
 
 // Manifest is a detector module's rule graph. Rule selection uses only the rule-set

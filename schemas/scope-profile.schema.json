@@ -14,7 +14,7 @@
     "library": {
       "type": "string",
       "minLength": 1,
-      "description": "@LibraryVersions id of the measured library, which selects the rule sets the engine runs for it, or \"platform\" for untagged rule sets only"
+      "description": "@LibraryVersions id of the measured library or platform, which selects the rule sets the engine runs for it, e.g. bcprov, or jdk for a JDK profile"
     },
     "language": {
       "type": "string",

@@ -60,7 +60,7 @@ func (f suiteFixture) setRules(t *testing.T, names ...string) {
 	writeDocument(t, filepath.Join(f.rules, "go.json"), map[string]any{
 		"schemaVersion": 1, "language": "go", "roots": roots, "rules": rules,
 		"detector": map[string]any{"name": "fixture", "revision": "fixture", "dirty": false, "ruleSet": "ExampleRules"},
-		"ruleSets": []any{map[string]any{"id": "ExampleRules", "versions": map[string]any{"library": "example", "since": nil, "until": nil, "note": ""}}},
+		"ruleSets": []any{map[string]any{"id": "ExampleRules", "versions": map[string]any{"library": "example", "platform": false, "since": nil, "until": nil, "note": ""}}},
 	})
 }
 

@@ -3,6 +3,6 @@
   "language": "java",
   "detector": {"name": "fixture", "revision": "fixture", "dirty": false, "ruleSet": "ExampleRules"},
   "roots": ["constructor"],
-  "ruleSets": [{"id": "ExampleRules", "versions": {"library": "example", "since": null, "until": null, "note": ""}}],
+  "ruleSets": [{"id": "ExampleRules", "versions": {"library": "example", "platform": false, "since": null, "until": null, "note": ""}}],
   "rules": [{"id": "constructor", "owners": ["example.Cipher"], "names": ["<init>"], "exactOwner": true, "argumentMode": "ordered", "parameters": [], "namedParameters": false, "children": [], "declaringRuleSet": "ExampleRules"}]
 }

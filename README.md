@@ -85,10 +85,10 @@ done
 
 Each export contains the module's complete rule graph. Every rule names the rule
 set that declares it, and every rule set carries its `@LibraryVersions` tag: a
-library id and a half-open release range `[since, until)`. Untagged rule sets are
-platform sets, such as JCA. Exports from a `sonar-cryptography` without rule-set
-tags are rejected with a hint to re-export. Bundle-based library fields in the
-export are ignored.
+library or platform id, whether it is a platform, and a half-open release range
+`[since, until)`. Exports from a `sonar-cryptography` without rule-set tags, or
+that write platform sets without them, are rejected with a hint to re-export.
+Bundle-based library fields in the export are ignored.
 
 ## Measure a library version
 
@@ -116,31 +116,34 @@ identifies the exact bytes used.
 
 Rules are selected exactly as the engine selects them for
 `sonar.cryptoScanner.libraries=<library>@<version>`. The profile's `library` names
-a `@LibraryVersions` id, and `--version` the release:
+a `@LibraryVersions` library or platform id, and `--version` its release:
 
-- A rule of an untagged rule set always runs.
-- A rule of a set tagged with the profile's library runs if the release lies in
-  the set's range.
-- A rule of a set tagged with another library never runs.
+- A rule of a set tagged with the profile's library or platform runs if the
+  release lies in the set's range.
+- A rule of another platform's set runs, as the selection does not name that
+  platform.
+- A rule of another library's set never runs.
 
 Like the engine, selection filters the module roots and every rule followed from
 a selected rule, so a rule reached only through deselected rules is dropped. The
 report's `ruleSelection` records the selected and dropped counts, with dropped
 rules per rule set, and stderr summarizes them.
 
-`library: "platform"` selects only untagged rule sets: the APIs a runtime or
-platform provides, which the engine runs under every selection. These are the
-JDK (JCA, JSSE, SecureRandom), the Go standard library, the .NET base class
-library, and Windows Schannel. Every other library is tagged in all four
-language modules. A profile naming a library no rule set is tagged with is
-rejected, listing the known ids.
+A platform is an API a runtime provides: the JDK, the Go standard library, the
+.NET base class library, .NET Framework only APIs, and Windows Schannel. A
+profile of a platform names its id (`jdk`, `go`, `dotnet`, ...), and `--version`
+is the platform's release: the JDK's feature release (`21`), Go's release
+(`1.24`), or the .NET target framework's version (`8` for `net8.0`). Some of a
+platform's sets apply only from the release that added their API, e.g. Go 1.24's
+`crypto/mlkem`, so measuring `go` at `1.22` drops them. A profile naming an id no
+rule set is tagged with is rejected, listing the known ids.
 
-| Language | Tagged libraries | Platform rules |
+| Language | Libraries | Platforms |
 | --- | --- | --- |
-| Java | `bcprov`, `dcm4che`, `spring-security`, `pac4j`, `java-jwt`, `jjwt`, `nimbus-jose-jwt`, `oauth2-oidc-sdk`, `opensaml` | JCA, JSSE, SecureRandom, Servlet, JAX-RS |
+| Java | `bcprov`, `dcm4che`, `spring-security`, `pac4j`, `java-jwt`, `jjwt`, `nimbus-jose-jwt`, `oauth2-oidc-sdk`, `opensaml` | `jdk` (JCA, JSSE, SecureRandom), `servlet`, `jax-rs` |
 | Python | `cryptography` | none |
-| Go | `golang.org/x/crypto` | standard library |
-| C# | `mailkit`, `npgsql`, `fo-dicom`, `openssl` | .NET base class library, Schannel |
+| Go | `golang.org/x/crypto` | `go` (standard library) |
+| C# | `mailkit`, `npgsql`, `fo-dicom`, `openssl` | `dotnet` (base class library), `dotnet-framework`, `windows` (Schannel) |
 
 ## Scope profiles
 
@@ -160,7 +163,7 @@ The C# OpenSSL and Schannel rules detect native APIs, OpenSSL's C functions and
 the Windows SSPI, called through P/Invoke with wildcard receivers. They have no
 managed artifact to inspect. Measure them with a hand-written inventory supplied
 through `--inventory` and `--artifact`, using `library: "openssl"` for OpenSSL and
-`library: "platform"` for Schannel.
+`library: "windows"` for Schannel.
 
 Profiles are reviewed selections. New public types appear as unclassified
 until a profile classifies them, which makes the scope provisional. Each profile

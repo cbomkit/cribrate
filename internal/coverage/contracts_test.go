@@ -49,19 +49,27 @@ func TestManifestContract(t *testing.T) {
 			extra := map[string]any{"id": "extra", "owners": []string{"*"}, "names": []string{"init"}, "exactOwner": false, "argumentMode": "any", "parameters": []any{}, "namedParameters": false, "children": []string{}}
 			d["rules"] = append(rules, extra)
 		}, "rule-manifest"},
-		{"platform set", func(d map[string]any) { delete(d["ruleSets"].([]any)[0].(map[string]any), "versions") }, ""},
+		{"platform set", func(d map[string]any) {
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "go", "platform": true, "since": "1.24", "until": nil, "note": "added"}
+		}, ""},
+		{"set without versions rejected", func(d map[string]any) { delete(d["ruleSets"].([]any)[0].(map[string]any), "versions") }, "re-export with a sonar-cryptography that tags platform rule sets"},
+		{"versions without platform flag rejected", func(d map[string]any) {
+			delete(d["ruleSets"].([]any)[0].(map[string]any)["versions"].(map[string]any), "platform")
+		}, "re-export with a sonar-cryptography that tags platform rule sets"},
+		{"id both library and platform rejected", func(d map[string]any) {
+			sets := d["ruleSets"].([]any)
+			other := map[string]any{"id": "PlatformExampleRules", "versions": map[string]any{"library": "example", "platform": true, "since": nil, "until": nil, "note": ""}}
+			d["ruleSets"] = append(sets, other)
+		}, `declares "example" as a platform, another set as a library`},
 		{"go-style bound", func(d map[string]any) {
-			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "v0.31.0", "until": nil, "note": ""}
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "platform": false, "since": "v0.31.0", "until": nil, "note": ""}
 		}, ""},
 		{"qualified version rejected", func(d map[string]any) {
-			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "1.81-rc1", "until": nil, "note": ""}
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "platform": false, "since": "1.81-rc1", "until": nil, "note": ""}
 		}, "rule-manifest"},
 		{"inverted range rejected", func(d map[string]any) {
-			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "since": "2.0", "until": "1.0", "note": ""}
+			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "example", "platform": false, "since": "2.0", "until": "1.0", "note": ""}
 		}, "must precede"},
-		{"reserved library id", func(d map[string]any) {
-			d["ruleSets"].([]any)[0].(map[string]any)["versions"] = map[string]any{"library": "platform", "since": nil, "until": nil, "note": ""}
-		}, "reserved library id"},
 		{"bundle catalogue ignored", func(d map[string]any) {
 			d["libraries"] = []any{map[string]any{"id": "bundle", "adapter": "java", "artifact": nil, "bundles": []string{"Bc"}}}
 			d["libraryRoots"] = map[string]any{"bundle": []string{"constructor"}}
@@ -80,9 +88,10 @@ func TestManifestContract(t *testing.T) {
 	}
 }
 
-// taggedFixture builds a module whose roots belong to three rule sets: a platform set,
-// a bounded set of "example", and a set of another library. A helper rule declared by
-// the bounded set is reachable both from the platform root and from the example root.
+// taggedFixture builds a module whose roots belong to four rule sets: a set of the
+// platform "jdk", a bounded set of "example", a set of another library, and a set of
+// "jdk" from release 17. A helper rule declared by the bounded set is reachable both
+// from the platform root and from the example root.
 func taggedFixture() Manifest {
 	set := func(id string, versions *LibraryTag) RuleSet { return RuleSet{ID: id, Versions: versions} }
 	text := func(value string) *string { return &value }
@@ -95,13 +104,14 @@ func taggedFixture() Manifest {
 	bounded := rule("bounded-root", "Example184", "bounded-helper")
 	bounded.Parameters = []Parameter{{Type: "*", Children: []string{"parameter-helper"}}}
 	return Manifest{
-		SchemaVersion: 1, Language: "java", Roots: []string{"platform-root", "bounded-root", "other-root"},
+		SchemaVersion: 1, Language: "java", Roots: []string{"platform-root", "bounded-root", "other-root", "platform17-root"},
 		RuleSets: []RuleSet{
-			set("Platform", nil),
+			set("Platform", &LibraryTag{Library: text("jdk"), Platform: true}),
 			set("Example184", &LibraryTag{Library: text("example"), Since: text("1.84"), Note: "added"}),
 			set("Other", &LibraryTag{Library: text("other")}),
+			set("Platform17", &LibraryTag{Library: text("jdk"), Platform: true, Since: text("17"), Note: "added"}),
 		},
-		Rules: []Rule{platform, bounded, rule("other-root", "Other"), rule("bounded-helper", "Example184"), rule("parameter-helper", "Platform")},
+		Rules: []Rule{platform, bounded, rule("other-root", "Other"), rule("bounded-helper", "Example184"), rule("parameter-helper", "Platform"), rule("platform17-root", "Platform17")},
 	}
 }
 
@@ -120,12 +130,14 @@ func TestTagSelection(t *testing.T) {
 		rules, roots     []string
 		dropped          map[string]int
 	}{
-		// In range: platform and bounded rules run; other libraries never run.
-		{"example", "1.85", []string{"platform-root", "bounded-root", "bounded-helper", "parameter-helper"}, []string{"platform-root", "bounded-root"}, map[string]int{"Other": 1}},
+		// In range: platform and bounded rules run; other libraries never run, and the
+		// platform's bounded set runs because the selection does not name the platform.
+		{"example", "1.85", []string{"platform-root", "bounded-root", "bounded-helper", "parameter-helper", "platform17-root"}, []string{"platform-root", "bounded-root", "platform17-root"}, map[string]int{"Other": 1}},
 		// Below the range: the bounded root and helper are cut, even when reached from a platform rule.
-		{"example", "1.81", []string{"platform-root"}, []string{"platform-root"}, map[string]int{"Example184": 2, "Other": 1}},
-		// Platform-only selection keeps untagged sets.
-		{PlatformLibrary, "1.0", []string{"platform-root"}, []string{"platform-root"}, map[string]int{"Example184": 2, "Other": 1}},
+		{"example", "1.81", []string{"platform-root", "platform17-root"}, []string{"platform-root", "platform17-root"}, map[string]int{"Example184": 2, "Other": 1}},
+		// Naming the platform selects its sets by their range, and no library's.
+		{"jdk", "21", []string{"platform-root", "platform17-root"}, []string{"platform-root", "platform17-root"}, map[string]int{"Example184": 2, "Other": 1}},
+		{"jdk", "11", []string{"platform-root"}, []string{"platform-root"}, map[string]int{"Example184": 2, "Other": 1, "Platform17": 1}},
 	}
 	for _, test := range tests {
 		selection, err := SelectRules(manifest, test.library, test.version)
@@ -161,12 +173,13 @@ func TestProfileLibraryRequiresTag(t *testing.T) {
 	if library, _ := ProfileLibrary(manifest, profile); library.Adapter != "python" {
 		t.Fatalf("adapter override: %+v", library)
 	}
-	profile.Library = PlatformLibrary
+	profile.Library = "jdk"
 	if _, err := ProfileLibrary(manifest, profile); err != nil {
 		t.Fatalf("platform library rejected: %v", err)
 	}
-	profile.Library = "bundle"
-	if _, err := ProfileLibrary(manifest, profile); err == nil || !strings.Contains(err.Error(), "known libraries: platform, example, other") {
+	// "platform" was the reserved id for untagged sets; platforms now name their id
+	profile.Library = "platform"
+	if _, err := ProfileLibrary(manifest, profile); err == nil || !strings.Contains(err.Error(), "known libraries: example, jdk, other") {
 		t.Fatalf("untagged library accepted: %v", err)
 	}
 }
