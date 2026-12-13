@@ -148,8 +148,7 @@ A profile selects the part of a library's API that the rules are expected to
 recognize. Profiles change with the rules they measure, so they live with the
 detector rather than here: `sonar-cryptography` keeps one per measured library
 API in `coverage/profiles`, listed in the
-[profile catalogue](docs/ci/README.md#profile-catalogue). cribrate 0.4.0 and
-earlier bundled them under `profiles/`.
+[profile catalogue](docs/ci/README.md#profile-catalogue).
 
 Profiles declare their artifact, since a library's rules and artifacts do not map
 one to one: the JCA, JSSE, and SecureRandom rules are platform rules measured

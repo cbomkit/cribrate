@@ -178,8 +178,8 @@ plus about 20 seconds for the Maven export.
 
 ## Adopting it
 
-1. Publish cribrate and tag `v0.5.0`, so `go install
-   github.com/cbomkit/cribrate@v0.5.0` works in the workflow, or change the
+1. Publish cribrate and tag `v0.1.0`, so `go install
+   github.com/cbomkit/cribrate@v0.1.0` works in the workflow, or change the
    install step to download a release binary.
 2. Copy the two drafts to their destinations, run
    `coverage/check-rule-coverage.sh --update`, and commit the baseline, the
@@ -193,8 +193,8 @@ matcher or toolchain change then appears as its own coverage diff.
 
 ## Profile catalogue
 
-These profiles were written for the detector's libraries. cribrate bundled them
-until 0.4.0; they now live in `sonar-cryptography/coverage/profiles`.
+These profiles were written for the detector's libraries and live in
+`sonar-cryptography/coverage/profiles`.
 
 | Profile | Manifest | Library | Artifact | Reviewed |
 | --- | --- | --- | --- | --- |

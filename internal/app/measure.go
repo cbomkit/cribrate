@@ -19,7 +19,7 @@ import (
 	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
-const Version = "0.5.0"
+const Version = "0.1.0"
 
 type Options struct {
 	Rules         string
