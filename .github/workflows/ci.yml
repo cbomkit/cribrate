@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.23.x', stable]
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Check Go formatting and module files
+        if: matrix.go == 'stable'
+        run: |
+          gofmt -l -w .
+          git diff --exit-code
+          go mod tidy -diff
+
+      - name: Build CLI
+        run: go build -trimpath -o bin/cribrate .
+      - name: Vet
+        run: go vet ./...
+      - name: Test Go packages
+        run: go test -race ./...
+      - name: Test Python inventory helper
+        if: matrix.go == 'stable'
+        run: python3 -m unittest discover -s internal/adapter/python -p 'inventory_test.py'
