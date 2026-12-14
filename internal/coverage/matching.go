@@ -279,6 +279,12 @@ func arity(member Member) (int, int) {
 }
 
 func accepts(member Member, count int) bool {
+	// A positional call can omit optional keywords, but cannot supply required ones.
+	for index, detail := range member.ParameterDetails {
+		if detail.KeywordOnly && (!detail.Optional || count > index && !member.Variadic) {
+			return false
+		}
+	}
 	required, total := arity(member)
 	return count >= required && (member.Variadic || count <= total)
 }
@@ -298,6 +304,9 @@ func (m *matcher) signature(member Member, forms []callForm, rule Rule) string {
 	if rule.ArgumentMode == "any" {
 		return "compatible"
 	}
+	if member.VariadicKeywords && len(member.Parameters) == 0 && len(rule.Parameters) == 0 {
+		return "review"
+	}
 	if rule.NamedParameters {
 		if !m.semantics.NamedBinding {
 			return "review"
@@ -312,7 +321,7 @@ func (m *matcher) signature(member Member, forms []callForm, rule Rule) string {
 	}
 	result := "compatible"
 	for index, parameter := range rule.Parameters {
-		if index >= len(member.Parameters) {
+		if index >= len(member.Parameters) || index < len(member.ParameterDetails) && member.ParameterDetails[index].KeywordOnly {
 			continue
 		}
 		switch m.parameter(member.Parameters[index], parameter.Type, parameter.Exact) {
@@ -357,6 +366,12 @@ func (m *matcher) bindNamed(member Member, rule Rule) string {
 					slot = position
 					break
 				}
+			}
+			// **kwargs proves that the call accepts keywords, not which ones
+			// the implementation handles. Never bind these to a positional slot.
+			if slot < 0 && member.VariadicKeywords {
+				result = "review"
+				continue
 			}
 		}
 		if slot < 0 && index < len(details) && !details[index].KeywordOnly {
@@ -436,7 +451,21 @@ func (m *matcher) resolved(owner string, symbols map[string]bool) bool {
 }
 
 func Signature(member Member) string {
-	return member.Owner + "#" + member.Name + "(" + strings.Join(member.Parameters, ", ") + ")"
+	parameters := member.Parameters
+	// Overloads may have the same types but accept different keyword names.
+	hasKeywords := slices.ContainsFunc(member.ParameterDetails, func(p ParameterDetail) bool { return p.KeywordOnly })
+	if hasKeywords && len(member.ParameterDetails) == len(parameters) {
+		parameters = slices.Clone(parameters)
+		for index, detail := range member.ParameterDetails {
+			if detail.KeywordOnly && detail.Name != "" {
+				parameters[index] = detail.Name + ": " + parameters[index]
+			}
+		}
+	}
+	if member.VariadicKeywords {
+		parameters = append(slices.Clip(parameters), "**kwargs")
+	}
+	return member.Owner + "#" + member.Name + "(" + strings.Join(parameters, ", ") + ")"
 }
 
 // Unmatched lists inventory members without rule evidence, for scope review without rules.

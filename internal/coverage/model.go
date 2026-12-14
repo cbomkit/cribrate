@@ -260,6 +260,8 @@ type Member struct {
 	ParameterDetails []ParameterDetail `json:"parameterDetails,omitempty"`
 	// Variadic accepts additional positional arguments beyond the declared parameters.
 	Variadic bool `json:"variadic,omitempty"`
+	// VariadicKeywords accepts additional keywords whose names are unknown.
+	VariadicKeywords bool `json:"variadicKeywords,omitempty"`
 }
 
 type Edge struct {

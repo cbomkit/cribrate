@@ -99,7 +99,7 @@ func TestInvalidRequestsPublishNoReport(t *testing.T) {
 			mutateDocument(t, o.Inventory, func(d map[string]any) { d["namespaces"].([]any)[0].(map[string]any)["recursive"] = false })
 		}, "lacks a requested package"},
 		{"unsupported inventory version", func(t *testing.T, o *app.Options) {
-			mutateDocument(t, o.Inventory, func(d map[string]any) { d["schemaVersion"] = 3 })
+			mutateDocument(t, o.Inventory, func(d map[string]any) { d["schemaVersion"] = 4 })
 		}, "api-inventory"},
 		{"unsupported adapter version", func(t *testing.T, o *app.Options) {
 			mutateDocument(t, o.Inventory, func(d map[string]any) { d["adapter"].(map[string]any)["version"] = "2" })
