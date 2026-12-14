@@ -35,7 +35,7 @@ func newMeasureCommand() *cobra.Command {
 			fmt.Fprintf(command.ErrOrStderr(), "JSON gaps saved to %s\n", options.Output)
 			selection := report.RuleSelection
 			fmt.Fprintf(command.ErrOrStderr(), "Rules for %s@%s: %d selected, %d dropped by rule-set tags\n", selection.Library, selection.Version, selection.SelectedRules, selection.DroppedRules)
-			if report.Algorithms.Provisional {
+			if report.Algorithms.Unclassified > 0 {
 				fmt.Fprintf(command.ErrOrStderr(), "Scope is provisional: %d types need classification\n", report.Algorithms.Unclassified)
 			}
 			reviewNotice(command.ErrOrStderr(), report.ProfileReview, report.Algorithms.Drift)

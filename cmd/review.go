@@ -23,7 +23,10 @@ func reviewNotice(writer io.Writer, review coverage.ProfileReview, drift coverag
 			fmt.Fprintf(writer, "Profile is not reviewed for %s (nearest reviewed release: %s)\n", review.Version, review.Nearest)
 		}
 	}
-	stale := drift.Count - len(drift.Unclassified)
+	for _, alias := range sortedNames(drift.UnresolvedAliases) {
+		fmt.Fprintf(writer, "Unresolved alias %s -> %s: signature unavailable, scope is provisional\n", alias, drift.UnresolvedAliases[alias])
+	}
+	stale := drift.Count - len(drift.Unclassified) - len(drift.UnresolvedAliases)
 	if stale > 0 {
 		fmt.Fprintf(writer, "Profile drift: %d decisions do not match this release; run review for details\n", stale)
 	}
@@ -110,6 +113,11 @@ func printReview(writer io.Writer, result app.ReviewResult) {
 		missing = append(missing, name+": "+strings.Join(drift.MissingMethods[name], ", "))
 	}
 	section("Listed methods the release does not declare", missing)
+	aliases := []string{}
+	for _, alias := range sortedNames(drift.UnresolvedAliases) {
+		aliases = append(aliases, alias+" -> "+drift.UnresolvedAliases[alias])
+	}
+	section("Unresolved aliases without a known signature", aliases)
 	section("Package scopes without public types", drift.EmptyPackages)
 	section("Factory methods no static member uses", drift.UnusedFactoryMethods)
 	section("Contracts absent from the release", drift.UnmatchedContracts)
@@ -120,10 +128,18 @@ func printReview(writer io.Writer, result app.ReviewResult) {
 		}
 		return
 	}
-	fmt.Fprintf(writer, "\n%d decisions to review. Bound changed decisions with since/until so earlier releases keep their scope.\n", drift.Count)
+	if drift.Count == 1 {
+		fmt.Fprint(writer, "\n1 decision to review.")
+	} else {
+		fmt.Fprintf(writer, "\n%d decisions to review.", drift.Count)
+	}
+	if drift.Count > len(drift.UnresolvedAliases) {
+		fmt.Fprint(writer, " Bound changed decisions with since/until so earlier releases keep their scope.")
+	}
+	fmt.Fprintln(writer)
 }
 
-func sortedNames(values map[string][]string) []string {
+func sortedNames[V any](values map[string]V) []string {
 	names := make([]string, 0, len(values))
 	for name := range values {
 		names = append(names, name)

@@ -17,8 +17,33 @@ type Drift struct {
 	UnmatchedContracts []string `json:"unmatchedContracts"`
 	// MissingMethods maps selected types to listed methods the release does not declare.
 	MissingMethods map[string][]string `json:"missingMethods"`
+	// UnresolvedAliases identifies listed names whose external targets lack signatures.
+	UnresolvedAliases map[string]string `json:"unresolvedAliases,omitempty"`
 	// Count is the number of decisions to review, used for terminal summaries.
 	Count int `json:"count"`
+}
+
+func (inventory Inventory) unresolvedAlias(owners []string, method string) string {
+	for _, owner := range owners {
+		name := owner + inventory.NamespaceSeparator + method
+		if inventory.UnresolvedAliases[name] != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+func (inventory Inventory) hasUnresolvedAlias(name string, explicit ExplicitType) bool {
+	if len(inventory.UnresolvedAliases) == 0 {
+		return false
+	}
+	owners := explicit.owners(name)
+	for _, method := range explicit.Methods {
+		if inventory.unresolvedAlias(owners, method.Name) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // DetectDrift compares a version-resolved profile with an inventory.
@@ -77,13 +102,21 @@ func DetectDrift(inventory Inventory, profile Profile, selection []ScopeDecision
 			continue
 		}
 		explicit := profile.ExplicitTypes[name]
-		owners := append([]string{name}, explicit.CreationTypes...)
+		owners := explicit.owners(name)
 		for _, method := range explicit.MethodNames() {
 			found := false
 			for _, owner := range owners {
 				found = found || declared[owner][method]
 			}
-			if !found {
+			if found {
+				continue
+			}
+			if alias := inventory.unresolvedAlias(owners, method); alias != "" {
+				if drift.UnresolvedAliases == nil {
+					drift.UnresolvedAliases = map[string]string{}
+				}
+				drift.UnresolvedAliases[alias] = inventory.UnresolvedAliases[alias]
+			} else {
 				drift.MissingMethods[name] = append(drift.MissingMethods[name], method)
 			}
 		}
@@ -105,7 +138,7 @@ func DetectDrift(inventory Inventory, profile Profile, selection []ScopeDecision
 		}
 	}
 	drift.Count = len(drift.Unclassified) + len(drift.AbsentExplicitTypes) + len(drift.AbsentExcludedTypes) + len(drift.EmptyPackages) +
-		len(drift.UnusedFactoryMethods) + len(drift.UnmatchedContracts)
+		len(drift.UnusedFactoryMethods) + len(drift.UnmatchedContracts) + len(drift.UnresolvedAliases)
 	for _, methods := range drift.MissingMethods {
 		drift.Count += len(methods)
 	}

@@ -692,32 +692,39 @@ class Analyzer(object):
 
     # -- parsing ---------------------------------------------------------------------
 
+    def parse_module(self, name, path, required):
+        text = decode_source(load(self.files, path))
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                tree = ast.parse(text, filename=path)
+        except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
+            detail = exc.msg if isinstance(exc, SyntaxError) else (str(exc) or type(exc).__name__)
+            line = getattr(exc, "lineno", None)
+            where = "%s line %s" % (path, line) if line else path
+            if required:
+                version = "%d.%d.%d" % sys.version_info[:3]
+                fail(
+                    "cannot parse %s (module %s) with Python %s: %s; the source may use Python 2 syntax "
+                    "or require a newer Python 3 interpreter" % (where, name, version, detail)
+                )
+            warn("skipping unparsable module %s (%s): %s" % (name, where, detail))
+            return None
+        mod = Module(name, self.table[name].is_package)
+        collect_module(mod, tree)
+        return mod
+
     def parse_all(self):
-        version = "%d.%d.%d" % sys.version_info[:3]
         for name in sorted(self.table):
-            entry = self.table[name]
-            path = entry.source()
+            path = self.table[name].source()
             if path is None:
                 continue
-            text = decode_source(load(self.files, path))
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    tree = ast.parse(text, filename=path)
-            except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
-                detail = exc.msg if isinstance(exc, SyntaxError) else (str(exc) or type(exc).__name__)
-                line = getattr(exc, "lineno", None)
-                where = "%s line %s" % (path, line) if line else path
-                if self.in_namespaces(name):
-                    fail(
-                        "cannot parse %s (module %s) with Python %s: %s; the source may use Python 2 syntax "
-                        "or require a newer Python 3 interpreter" % (where, name, version, detail)
-                    )
-                warn("skipping unparsable module %s (%s): %s" % (name, where, detail))
-                continue
-            mod = Module(name, entry.is_package)
-            collect_module(mod, tree)
-            self.modules[name] = mod
+            mod = self.parse_module(name, path, self.in_namespaces(name))
+            if mod is not None:
+                self.modules[name] = mod
+        self.index_bindings()
+
+    def index_bindings(self):
         for modname in sorted(self.modules):
             mod = self.modules[modname]
             for name in mod.order:
@@ -1362,6 +1369,52 @@ class Analyzer(object):
             ]
         return []
 
+    def direct_members(self, module_types, unresolved_aliases):
+        """Qualified calls can reach definitions omitted by __all__ or a stub.
+
+        Keep this evidence separate from the export table used for star imports.
+        A stub's function signatures always win, including its overloads.
+        """
+        members, siblings = [], {}
+        for modname in module_types:
+            mod = self.modules.get(modname)
+            if mod is None:
+                continue
+            if mod.all_names is not None:
+                for name, binding in mod.bindings.items():
+                    if binding[0] == "func" and not name.startswith("_") and name not in mod.all_names:
+                        members.extend(self.module_members(modname, name, self.resolve_name(modname, name)))
+
+            path = self.table[modname].source()
+            if path.endswith(".pyi") and path[:-1] in self.files:
+                source = self.parse_module(modname, path[:-1], required=False)
+                if source is not None:
+                    siblings[modname] = source
+
+        if siblings:
+            # Resolve annotations against the implementation's own imports, without
+            # changing how the primary analyzer resolves stub types or re-exports.
+            implementation = Analyzer(self.files, self.table, self.namespaces)
+            implementation.modules = {**self.modules, **siblings}
+            implementation.index_bindings()
+            for modname, mod in siblings.items():
+                stub = self.modules[modname]
+                exports = set(implementation.public_names(mod))
+                for name, binding in mod.bindings.items():
+                    if name.startswith("_"):
+                        continue
+                    # A variable annotation (e.g. MGF1: MaskFunction) is not a signature.
+                    if name in stub.bindings and stub.bindings[name][0] != "var":
+                        continue
+                    if self.resolve_name(modname, name)[0] in ("func", "bound", "class"):
+                        continue
+                    target = implementation.resolve_name(modname, name)
+                    if binding[0] == "func":
+                        members.extend(implementation.module_members(modname, name, target))
+                    elif name in exports and target[0] == "external":
+                        unresolved_aliases[modname + "." + name] = target[1]
+        return members
+
     # -- assembly ------------------------------------------------------------------------
 
     def build(self):
@@ -1388,7 +1441,7 @@ class Analyzer(object):
             )
             members.extend(self.class_members(key, abstract))
 
-        module_types = []
+        module_types, unresolved_aliases = [], {}
         for modname in sorted(self.file_modules):
             if not is_public_module(modname) or not self.in_namespaces(modname):
                 continue
@@ -1399,13 +1452,13 @@ class Analyzer(object):
             for name, target in self.public_targets.get(modname, []):
                 if target[0] == "unresolved":
                     unresolved.add(modname + "." + name)
+                elif target[0] == "external":
+                    unresolved_aliases[modname + "." + name] = target[1]
                 else:
                     members.extend(self.module_members(modname, name, target))
 
-        unique = {}
-        for item in members:
-            unique.setdefault(json.dumps(item, sort_keys=True), item)
-        members = sorted(unique.values(), key=member_sort_key)
+        members = unique_members(members)
+        direct = unique_members(self.direct_members(module_types, unresolved_aliases))
         types.sort(key=lambda t: (t["name"], t["module"]))
 
         display_index = {}
@@ -1425,7 +1478,7 @@ class Analyzer(object):
             hierarchy[modname] = []
         for item in types:
             self.add_hierarchy(hierarchy, item["name"], display_index)
-        for item in members:
+        for item in members + direct:
             for value in [item["owner"], item["declaredBy"], item["returnType"]] + item["parameters"]:
                 for part in value.split(SEPARATOR):
                     self.add_hierarchy(hierarchy, part, display_index)
@@ -1445,8 +1498,10 @@ class Analyzer(object):
             "modules": sorted(self.file_modules),
             "opaqueModules": opaque,
             "unresolved": sorted(unresolved),
+            "unresolvedAliases": dict(sorted(unresolved_aliases.items())),
             "types": types,
             "members": members,
+            "directMembers": direct,
             "hierarchy": dict((key, hierarchy[key]) for key in sorted(hierarchy)),
             "aliases": dict((key, aliases[key]) for key in sorted(aliases)),
             "symbols": sorted(symbols),
@@ -1502,6 +1557,11 @@ def break_cycles(hierarchy):
             if not descended:
                 state[node] = 2
                 stack.pop()
+
+
+def unique_members(members):
+    unique = {json.dumps(item, sort_keys=True): item for item in members}
+    return sorted(unique.values(), key=member_sort_key)
 
 
 def member_sort_key(item):

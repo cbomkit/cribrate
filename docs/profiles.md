@@ -39,6 +39,12 @@ excluded with a reason. An explicit type's `methods` adds static entry points, a
 engines. `artifact` declares the measured artifact and `adapter` overrides the
 manifest language's adapter.
 
+For Python modules, list functions called by qualified name in `methods`.
+For example, `Crypto.Hash.new` can be called directly even when `new` is absent
+from `Crypto.Hash.__all__`. If a stub omits a function signature, cribrate can
+read the definition from the sibling `.py` file. Only explicitly listed names
+use this additional evidence.
+
 The full format is defined by the
 [scope profile schema](../schemas/scope-profile.schema.json), and
 [testdata/scope-profile.json](../testdata/scope-profile.json) is a minimal
@@ -89,6 +95,12 @@ remains, then add the release to `reviewedVersions`. `--strict` exits with an
 error unless the release is reviewed and drift-free, for use in CI. `--output`
 writes the review as JSON. Measurement reports the same drift in
 `algorithms.drift`.
+
+When a listed name points outside the distribution, `unresolvedAliases` reports
+the name and target (for example, `Crypto.Random.get_random_bytes` →
+`os.urandom`). This indicates an unknown signature rather than a missing method.
+The alias contributes no signature to the score, keeps the scope provisional,
+and requires review under `--strict`.
 
 For example, a Bouncy Castle profile reviewed for 1.81 through 1.85.2 grows from
 360 to 403 implementations across those releases. Types added and removed in

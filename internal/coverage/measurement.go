@@ -214,12 +214,40 @@ func isFactory(member Member, implementation string, profile Profile, inventory 
 	return IsType(implementation, member.ReturnType, inventory.Hierarchy, false) || IsType(member.ReturnType, implementation, inventory.Hierarchy, false)
 }
 
+// ForProfile adds only the qualified functions listed for this release. Keep
+// the saved inventory independent of which profile requested the inspection.
+func (inventory Inventory) ForProfile(profile Profile) Inventory {
+	if len(inventory.DirectMembers) == 0 {
+		return inventory
+	}
+	type key struct{ owner, method string }
+	listed := map[key]bool{}
+	for name, explicit := range profile.ExplicitTypes {
+		for _, owner := range explicit.owners(name) {
+			for _, method := range explicit.Methods {
+				listed[key{owner, method.Name}] = true
+			}
+		}
+	}
+	inventory.Members = slices.Clip(inventory.Members)
+	for _, member := range inventory.DirectMembers {
+		if listed[key{member.Owner, member.Name}] {
+			inventory.Members = append(inventory.Members, member)
+		}
+	}
+	inventory.DirectMembers = nil
+	return inventory
+}
+
+func (e ExplicitType) owners(name string) []string {
+	return append([]string{name}, e.CreationTypes...)
+}
+
 func entryPoints(name string, byOwner map[string][]MatchedMember, profile Profile, inventory Inventory) []MatchedMember {
 	// Builders contribute creation evidence to their implementation's single vote.
 	explicit := profile.ExplicitTypes[name]
-	creationTypes := append([]string{name}, explicit.CreationTypes...)
 	entries := []MatchedMember{}
-	for _, owner := range creationTypes {
+	for _, owner := range explicit.owners(name) {
 		for _, member := range byOwner[owner] {
 			listed := slices.Contains(explicit.MethodNames(), member.Name) && (member.Static || explicit.MethodsOnly)
 			creation := member.Kind == "constructor" || isFactory(member.Member, name, profile, inventory)
@@ -258,6 +286,8 @@ func MeasureAlgorithms(inventory Inventory, members []MatchedMember, profile Pro
 				decision.Status, decision.Reason = "unclassified", "No configured public creation API; needs scope review"
 				if len(entries) > 0 {
 					decision.Status, decision.Reason = "excluded", "All creation APIs excluded"
+				} else if inventory.hasUnresolvedAlias(descriptor.Name, profile.ExplicitTypes[descriptor.Name]) {
+					decision.Status, decision.Reason = "unresolved", "External alias has no statically known signature"
 				}
 			} else {
 				status := "missing"
@@ -293,8 +323,8 @@ func MeasureAlgorithms(inventory Inventory, members []MatchedMember, profile Pro
 		result.ByPackage[namespace] = SummarizeAlgorithms(algorithms)
 	}
 	result.Summary = SummarizeAlgorithms(result.Types)
-	result.Provisional = result.Unclassified > 0
 	result.Drift = DetectDrift(inventory, profile, result.Selection)
+	result.Provisional = result.Unclassified > 0 || len(result.Drift.UnresolvedAliases) > 0
 	sort.Slice(result.Types, func(i, j int) bool { return result.Types[i].Name < result.Types[j].Name })
 	sort.Slice(result.Selection, func(i, j int) bool { return result.Selection[i].Name < result.Selection[j].Name })
 	return result
@@ -302,6 +332,7 @@ func MeasureAlgorithms(inventory Inventory, members []MatchedMember, profile Pro
 
 func BuildReport(inventory Inventory, selection Selection, profile Profile, metadata map[string]any) Report {
 	// Share signature evidence between the headline metric and detailed diagnostics.
+	inventory = inventory.ForProfile(profile)
 	members := Compare(inventory, selection)
 	algorithms := MeasureAlgorithms(inventory, members, profile)
 	semantics := SemanticsFor(inventory.Language)

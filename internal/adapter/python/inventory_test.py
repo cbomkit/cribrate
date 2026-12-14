@@ -546,6 +546,85 @@ class WheelInventoryTest(InventoryTestCase):
 
 
 class BehaviourTest(InventoryTestCase):
+    def test_sibling_functions_supplement_but_do_not_override_stubs(self):
+        files = {
+            "pkg-1.0.dist-info/METADATA": METADATA,
+            "pkg/pss.pyi": """
+                from typing import Callable
+                Mask = Callable[[bytes, int], bytes]
+                MGF1: Mask
+                def new(seed: bytes) -> bytes: ...
+            """,
+            "pkg/pss.py": """
+                raise RuntimeError("must not execute")
+                from typing import Optional as Maybe
+                def MGF1(seed, length: int, hash_gen=None): ...
+                def extra(value: Maybe[bytes], *, flag=False) -> str: ...
+                def new(seed, ignored=None): ...
+                def _private(): ...
+                class ImplementationDetail: ...
+            """,
+            "pkg/other.pyi": "def usable() -> int: ...",
+            "pkg/other.py": "def broken(:",
+        }
+        data = self.inventory(self.wheel(files))
+        index = Index(data)
+        self.assertEqual(index.member("pkg.pss", "new")["parameters"], ["bytes"])
+        self.assertEqual(index.member("pkg.other", "usable")["returnType"], "int")
+        self.assertNotIn("pkg.pss.ImplementationDetail", index.types)
+        self.assertFalse(index.members("pkg.pss", "MGF1"))
+        mgf, extra = data["directMembers"]
+        self.assertEqual(mgf["name"], "MGF1")
+        self.assertEqual(mgf["parameters"], ["typing.Any", "int", "typing.Any"])
+        self.assertEqual([p["name"] for p in mgf["parameterDetails"]], ["seed", "length", "hash_gen"])
+        self.assertTrue(mgf["parameterDetails"][2]["optional"])
+        self.assertEqual(extra["name"], "extra")
+        self.assertEqual(extra["parameters"], ["bytes | None", "typing.Any"])
+        self.assertTrue(extra["parameterDetails"][1]["keywordOnly"])
+        self.assertIn("str", data["hierarchy"])
+
+    def test_qualified_functions_are_not_star_exports(self):
+        files = {
+            "pkg-1.0.dist-info/METADATA": METADATA,
+            "pkg/__init__.py": "from .hashes import *",
+            "pkg/hashes/__init__.py": """
+                from typing import overload
+                __all__ = ["digest"]
+                def digest(): ...
+                @overload
+                def new(name: str) -> bytes: ...
+                @overload
+                def new(name: bytes) -> bytes: ...
+                def new(name): ...
+            """,
+        }
+        data = self.inventory(self.wheel(files))
+        index = Index(data)
+        self.assertEqual(index.member("pkg", "digest")["declaredBy"], "pkg.hashes")
+        self.assertFalse(index.members("pkg", "new"))
+        self.assertFalse(index.members("pkg.hashes", "new"))
+        self.assertEqual(
+            [(m["owner"], m["name"], m["parameters"]) for m in data["directMembers"]],
+            [("pkg.hashes", "new", ["bytes"]), ("pkg.hashes", "new", ["str"])],
+        )
+
+    def test_external_aliases_do_not_create_signatures(self):
+        files = {
+            "pkg-1.0.dist-info/METADATA": METADATA,
+            "pkg/__init__.py": """
+                from os import urandom
+                __all__ = ["get_random_bytes"]
+                get_random_bytes = urandom
+            """,
+            "pkg/other.pyi": "read: object",
+            "pkg/other.py": "import os as system\nread = system.read",
+        }
+        data = self.inventory(self.wheel(files))
+        self.assertEqual(data["unresolvedAliases"], {"pkg.get_random_bytes": "os.urandom", "pkg.other.read": "os.read"})
+        self.assertEqual(data["members"], [])
+        self.assertEqual(data["directMembers"], [])
+        self.assertEqual(data["aliases"], {})
+
     def test_namespace_filtering(self):
         data = self.inventory(self.wheel(), namespaces=[{"name": "pkg", "recursive": False}])
         index = Index(data)
