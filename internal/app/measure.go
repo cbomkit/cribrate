@@ -233,19 +233,20 @@ func Review(ctx context.Context, options Options, log io.Writer) (ReviewResult, 
 	if err != nil {
 		return ReviewResult{}, err
 	}
-	algorithms := coverage.MeasureAlgorithms(inspected.inventory, coverage.Unmatched(inspected.inventory), inspected.resolved)
+	inventory := inspected.inventory.ForProfile(inspected.resolved)
+	algorithms := coverage.MeasureAlgorithms(inventory, coverage.Unmatched(inventory), inspected.resolved)
 	result := ReviewResult{
 		SchemaVersion: 1, Profile: inspected.profile.Name, Library: inspected.library.ID,
 		Review: inspected.profile.Review(options.Version), Drift: algorithms.Drift, Candidates: []Candidate{},
 		ArtifactSHA256: inspected.inventory.ArtifactSHA256, ArtifactVersion: inspected.inventory.ArtifactVersion,
 	}
 	namespaces := map[string]string{}
-	for _, descriptor := range inspected.inventory.Types {
+	for _, descriptor := range inventory.Types {
 		namespaces[descriptor.Name] = descriptor.Namespace
 	}
 	for _, name := range algorithms.Drift.Unclassified {
 		candidate := Candidate{Name: name, Package: namespaces[name], EntryPoints: []string{}}
-		for _, member := range inspected.inventory.Members {
+		for _, member := range inventory.Members {
 			if member.Owner == name && (member.Kind == "constructor" || member.Static) {
 				candidate.EntryPoints = append(candidate.EntryPoints, coverage.Signature(member))
 			}

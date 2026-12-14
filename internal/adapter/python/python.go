@@ -36,7 +36,7 @@ type Adapter struct {
 
 var _ adapter.Adapter = Adapter{}
 
-var identity = adapter.Identity{Language: "python", Adapter: "python", Version: "1", Separator: ".", SameRelease: sameRelease}
+var identity = adapter.Identity{Language: "python", Adapter: "python", Version: "2", Separator: ".", SameRelease: sameRelease}
 var projectPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$`)
 var versionPattern = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc|\.post|\.dev)[0-9]+)*$`)
 
@@ -301,16 +301,18 @@ type raw struct {
 		Name    *string `json:"name"`
 		Version *string `json:"version"`
 	} `json:"distribution"`
-	PythonVersion string               `json:"pythonVersion"`
-	Namespaces    []coverage.Namespace `json:"namespaces"`
-	Modules       []string             `json:"modules"`
-	OpaqueModules []string             `json:"opaqueModules"`
-	Unresolved    []string             `json:"unresolved"`
-	Types         []coverage.Type      `json:"types"`
-	Members       []coverage.Member    `json:"members"`
-	Hierarchy     map[string][]string  `json:"hierarchy"`
-	Aliases       map[string]string    `json:"aliases"`
-	Symbols       []string             `json:"symbols"`
+	PythonVersion     string               `json:"pythonVersion"`
+	Namespaces        []coverage.Namespace `json:"namespaces"`
+	Modules           []string             `json:"modules"`
+	OpaqueModules     []string             `json:"opaqueModules"`
+	Unresolved        []string             `json:"unresolved"`
+	UnresolvedAliases map[string]string    `json:"unresolvedAliases"`
+	Types             []coverage.Type      `json:"types"`
+	Members           []coverage.Member    `json:"members"`
+	DirectMembers     []coverage.Member    `json:"directMembers"`
+	Hierarchy         map[string][]string  `json:"hierarchy"`
+	Aliases           map[string]string    `json:"aliases"`
+	Symbols           []string             `json:"symbols"`
 }
 
 func interpreter() string {
@@ -390,7 +392,7 @@ func inspect(ctx context.Context, artifact string, request adapter.Request) (raw
 	return result, nil
 }
 
-// normalize converts the helper's private output into the public v1 contract.
+// normalize converts the helper's private output into the public inventory contract.
 func normalize(result raw, request adapter.Request, digest string) (coverage.Inventory, error) {
 	version := ""
 	if result.Distribution.Version != nil {
@@ -412,10 +414,11 @@ func normalize(result raw, request adapter.Request, digest string) (coverage.Inv
 		symbols[name] = true
 	}
 	inventory := coverage.Inventory{
-		SchemaVersion: 1, Language: "python", Library: coverage.InventoryLibrary{ID: request.Library.ID, Version: version},
-		Adapter: coverage.Producer{Name: "python", Version: "1"}, Runtime: coverage.Producer{Name: "python-ast", Version: result.PythonVersion},
+		SchemaVersion: 2, Language: "python", Library: coverage.InventoryLibrary{ID: request.Library.ID, Version: version},
+		Adapter: coverage.Producer{Name: identity.Adapter, Version: identity.Version}, Runtime: coverage.Producer{Name: "python-ast", Version: result.PythonVersion},
 		ArtifactVersion: version, ArtifactSHA256: digest, NamespaceSeparator: ".", UniversalTypes: []string{"object", "typing.Any"},
 		Namespaces: result.Namespaces, Symbols: sortedKeys(symbols), Hierarchy: result.Hierarchy, Types: result.Types, Members: result.Members,
+		DirectMembers: result.DirectMembers, UnresolvedAliases: result.UnresolvedAliases,
 	}
 	if inventory.Types == nil {
 		inventory.Types = []coverage.Type{}

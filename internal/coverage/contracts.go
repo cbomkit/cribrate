@@ -37,7 +37,7 @@ func Validate(data []byte, kind string) error {
 		}
 		compiler := jsonschema.NewCompiler()
 		compiler.DefaultDraft(jsonschema.Draft2020)
-		location := "urn:cbomkit:cribrate:" + kind + ":1"
+		location := "urn:cbomkit:cribrate:" + kind
 		if err := compiler.AddResource(location, definition); err != nil {
 			return err
 		}
@@ -231,7 +231,7 @@ func validateInventory(inventory Inventory) error {
 	}
 
 	// Every callable needs a public owner and complete declared type ancestry.
-	for _, member := range inventory.Members {
+	for _, member := range append(slices.Clip(inventory.Members), inventory.DirectMembers...) {
 		if !types[member.Owner] {
 			return fmt.Errorf("inventory member has unknown public owner %s", member.Owner)
 		}
@@ -248,6 +248,12 @@ func validateInventory(inventory Inventory) error {
 					return fmt.Errorf("inventory callable type missing from hierarchy: %s", alternative)
 				}
 			}
+		}
+	}
+	for alias := range inventory.UnresolvedAliases {
+		index := strings.LastIndex(alias, inventory.NamespaceSeparator)
+		if index <= 0 || index+len(inventory.NamespaceSeparator) == len(alias) || !types[alias[:index]] {
+			return fmt.Errorf("unresolved alias %s must qualify a name on a public owner", alias)
 		}
 	}
 	for alias, target := range inventory.Aliases {

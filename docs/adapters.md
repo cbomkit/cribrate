@@ -1,4 +1,4 @@
-# Ecosystem adapter contract, v1
+# Ecosystem adapter contract
 
 An adapter resolves a specific library artifact and returns its public API
 inventory. The Go core selects detector rules, matches signatures, applies the
@@ -33,13 +33,13 @@ to the requested version; decisions bounded to other releases with `since` and
 helper processes. Diagnostics go to the writer; stdout belongs to CLI results.
 
 The result must validate against
-[api-inventory.schema.json](../schemas/api-inventory.schema.json), with schema ID
-`urn:cbomkit:cribrate:api-inventory:1`. The same document is written by
-`--save-inventory` and read by `--inventory`.
+[api-inventory.schema.json](../schemas/api-inventory.schema.json). The schema
+accepts v1 and v2 inventories. The same document is written by `--save-inventory`
+and read by `--inventory`.
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | Contract version, currently `1` |
+| `schemaVersion` | Contract version: `2` for Python, `1` for the other built-in adapters |
 | `language` | Matches the rule manifest and profile; selects matching semantics |
 | `library.id`, `library.version` | Library identity and inspected release |
 | `adapter.name`, `adapter.version` | Inventory producer and its normalization version |
@@ -53,11 +53,20 @@ The result must validate against
 | `types` | Public type/module owners with namespace, abstract/interface/enum flags, and `module` for Python modules and Go packages |
 | `members` | Public callable signatures under their usable receiver/owner |
 | `aliases` | Optional further public names of a symbol, such as Python re-exports and Go type aliases |
+| `directMembers` | Optional v2 module functions available by qualified name when explicitly listed in a profile |
+| `unresolvedAliases` | Optional v2 map from exported names to external targets with no known signature |
 
 The fixture [api-inventory.json](../testdata/api-inventory.json) is a complete
 example. Schema versions and adapter versions are separate. A changed document
 shape requires a new schema version; changed ecosystem normalization can require
 a new adapter version. Unknown schema versions fail validation.
+
+Python adapter v2 keeps direct functions separate from ordinary exports so
+saved inventories can be reused across profiles. An explicit `methods` entry
+can select a function omitted from `__all__` or a sibling `.pyi`. Stub
+signatures take precedence. Additional definitions come from the `.py` syntax
+tree and do not change wildcard imports. External aliases carry no callable
+signature and never participate in rule matching.
 
 ## Normalization rules
 

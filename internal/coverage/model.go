@@ -214,6 +214,10 @@ type Inventory struct {
 	Members            []Member            `json:"members"`
 	// Aliases maps further public names of a symbol, such as Python re-exports, to its canonical name.
 	Aliases map[string]string `json:"aliases,omitempty"`
+	// DirectMembers require explicit selection; they are not part of the default export surface.
+	DirectMembers []Member `json:"directMembers,omitempty"`
+	// UnresolvedAliases records external targets, not callable signatures or type aliases.
+	UnresolvedAliases map[string]string `json:"unresolvedAliases,omitempty"`
 }
 
 type Producer struct {

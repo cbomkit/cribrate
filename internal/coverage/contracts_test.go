@@ -192,7 +192,12 @@ func TestInventoryContract(t *testing.T) {
 		want   string
 	}{
 		{"valid", func(d map[string]any) {}, ""},
-		{"new schema version", func(d map[string]any) { d["schemaVersion"] = 2 }, "api-inventory"},
+		{"new schema version", func(d map[string]any) { d["schemaVersion"] = 3 }, "api-inventory"},
+		{"v2 field on v1", func(d map[string]any) { d["directMembers"] = []any{} }, "api-inventory"},
+		{"unknown direct owner", func(d map[string]any) {
+			d["schemaVersion"] = 2
+			d["directMembers"] = []any{map[string]any{"owner": "Other", "declaredBy": "Other", "name": "new", "kind": "function", "static": true, "returnType": "bytes", "parameters": []any{}}}
+		}, "unknown public owner"},
 		{"invalid checksum", func(d map[string]any) { d["artifactSha256"] = "not-a-checksum" }, "api-inventory"},
 		{"missing namespace", func(d map[string]any) { delete(d["types"].([]any)[0].(map[string]any), "namespace") }, "api-inventory"},
 		{"unknown member owner", func(d map[string]any) { d["members"].([]any)[0].(map[string]any)["owner"] = "Other" }, "unknown public owner"},

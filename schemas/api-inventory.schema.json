@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cbomkit:cribrate:api-inventory:1",
-  "title": "cribrate ecosystem API inventory v1",
+  "$id": "urn:cbomkit:cribrate:api-inventory:2",
+  "title": "cribrate ecosystem API inventory v1 and v2",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "language", "library", "adapter", "runtime", "artifactVersion", "artifactSha256", "namespaceSeparator", "universalTypes", "namespaces", "symbols", "hierarchy", "types", "members"],
   "properties": {
     "$schema": {"type": "string"},
-    "schemaVersion": {"const": 1},
+    "schemaVersion": {"enum": [1, 2]},
     "language": {"$ref": "#/$defs/name"},
     "library": {
       "type": "object", "additionalProperties": false, "required": ["id", "version"],
@@ -63,12 +63,25 @@
         "then": {"required": ["static", "returnType"]}
       }]
     }},
+    "directMembers": {
+      "description": "Additional qualified module functions available only when explicitly listed in a profile",
+      "type": "array", "items": {
+        "$ref": "#/properties/members/items",
+        "properties": {"kind": {"const": "function"}, "static": {"const": true}}
+      }
+    },
+    "unresolvedAliases": {
+      "description": "Exported names mapped to external targets without a statically known signature",
+      "type": "object", "additionalProperties": {"$ref": "#/$defs/name"}
+    },
     "aliases": {
       "description": "Further public names of a symbol, such as Python re-exports, mapped to its canonical name",
       "type": "object",
       "additionalProperties": {"$ref": "#/$defs/name"}
     }
   },
+  "if": {"properties": {"schemaVersion": {"const": 1}}},
+  "then": {"properties": {"directMembers": false, "unresolvedAliases": false}},
   "$defs": {
     "name": {"type": "string", "minLength": 1},
     "names": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
