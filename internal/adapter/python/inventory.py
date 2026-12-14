@@ -49,6 +49,12 @@ UNWRAP_NAMES = _typing("Annotated", "ClassVar", "Final", "Required", "NotRequire
 )
 PROTOCOL_NAMES = _typing("Protocol")
 NAMEDTUPLE_NAMES = _typing("NamedTuple")
+UNPACK_NAMES = _typing("Unpack")
+TYPED_DICT_NAMES = _typing("TypedDict")
+GENERIC_NAMES = _typing("Generic")
+REQUIRED_NAMES = _typing("Required")
+NOT_REQUIRED_NAMES = _typing("NotRequired")
+FIELD_WRAPPERS = _typing("Annotated", "ReadOnly")
 ENUM_NAMES = frozenset(("enum.Enum", "enum.IntEnum", "enum.Flag", "enum.IntFlag", "enum.StrEnum", "enum.ReprEnum"))
 TYPING_BUILTINS = {
     "List": "list",
@@ -676,6 +682,7 @@ class Analyzer(object):
         self.active = set()
         self.entries_cache = {}
         self.bases_cache = {}
+        self.typed_dict_cache = {}
         self.mro_cache = {}
         self.mro_active = set()
         self.render_cache = {}
@@ -921,6 +928,8 @@ class Analyzer(object):
                 return ("alias", modname, value.args[1])
             if isinstance(value.func, (ast.Name, ast.Attribute)):
                 func = self.resolve_expr(modname, value.func, depth + 1)
+                if func[0] == "external" and func[1] in TYPED_DICT_NAMES:
+                    return ("typed_dict", modname, value)
                 if func[0] == "class":
                     return ("instance", func[1])
         return CONST
@@ -1205,6 +1214,97 @@ class Analyzer(object):
 
     # -- members -------------------------------------------------------------------------
 
+    def unquote(self, annotation):
+        if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+            return self.parse_annotation(annotation.value)
+        return annotation
+
+    def field_required(self, modname, annotation, scope, total):
+        """Required/NotRequired override the declaring TypedDict's total, unlike Optional."""
+        annotation = self.unquote(annotation)
+        while isinstance(annotation, ast.Subscript):
+            origin = self.resolve_scoped(modname, annotation.value, scope)
+            if origin[0] != "external":
+                break
+            if origin[1] in REQUIRED_NAMES:
+                return True
+            if origin[1] in NOT_REQUIRED_NAMES:
+                return False
+            args = subscript_args(annotation.slice)
+            if origin[1] not in FIELD_WRAPPERS or not args:
+                break
+            annotation = self.unquote(args[0])
+        return total
+
+    def typed_dict_fields(self, target):
+        """Return ordered keyword fields, or None if the schema is not statically known."""
+        if target in self.typed_dict_cache:
+            return self.typed_dict_cache[target]
+        self.typed_dict_cache[target] = None  # Break inheritance cycles.
+        fields = {}
+        if target[0] == "typed_dict":
+            # Functional form: TypedDict("Options", {"key": Type}, total=False).
+            modname, node, scope = target[1], target[2], None
+            if len(node.args) != 2 or not isinstance(node.args[1], ast.Dict):
+                return None
+            keys = node.args[1].keys
+            if not all(isinstance(k, ast.Constant) and isinstance(k.value, str) for k in keys):
+                return None
+            annotations = [(k.value, v) for k, v in zip(keys, node.args[1].values)]
+        elif target[0] == "class":
+            scope = target[1]
+            modname, node = scope[0], self.class_nodes[scope]
+            typed = False
+            for base in self.base_targets(scope):
+                if base is None:
+                    return None
+                if base[0] == "external" and base[1] in GENERIC_NAMES:
+                    continue
+                if base[0] != "external" or base[1] not in TYPED_DICT_NAMES:
+                    inherited = self.typed_dict_fields(base)
+                    if inherited is None:
+                        return None
+                    fields.update(inherited)
+                typed = True
+            if not typed:
+                return None
+            annotations = [
+                (stmt.target.id, stmt.annotation)
+                for stmt in block_statements(node.body)
+                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+            ]
+        else:
+            return None
+        total = True
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                return None
+            if keyword.arg == "total":
+                total = bool_constant(keyword.value)
+                if total is None:
+                    return None
+        for name, annotation in annotations:
+            required = self.field_required(modname, annotation, scope, total)
+            fields[name] = (self.render(modname, annotation, None, scope), not required)
+        self.typed_dict_cache[target] = fields
+        return fields
+
+    def unpacked_keywords(self, modname, annotation, scope):
+        annotation = self.unquote(annotation)
+        if not isinstance(annotation, ast.Subscript):
+            return None
+        origin = self.resolve_scoped(modname, annotation.value, scope)
+        if origin[0] != "external" or origin[1] not in UNPACK_NAMES:
+            return None
+        # A generic specialization such as RequestParams[T] has the same keys.
+        expr = self.unquote(annotation.slice)
+        if isinstance(expr, ast.Subscript):
+            expr = expr.value
+        target = self.resolve_scoped(modname, expr, scope)
+        if target[0] == "alias":
+            target = self.base_target(target[1], target[2])
+        return self.typed_dict_fields(target) if target else None
+
     def signature(self, node, drop_first, modname, self_type, scope):
         args = node.args
         positional = list(getattr(args, "posonlyargs", [])) + list(args.args)
@@ -1216,7 +1316,16 @@ class Analyzer(object):
             entries.append((arg, default is not None, True))
         parameters = [self.render(modname, arg.annotation, self_type, scope) for arg, _, _ in entries]
         details = [{"name": arg.arg, "optional": optional, "keywordOnly": keyword} for arg, optional, keyword in entries]
-        return parameters, details, args.vararg is not None
+        open_keywords = False
+        if args.kwarg is not None:
+            fields = self.unpacked_keywords(modname, args.kwarg.annotation, scope)
+            if fields is None:
+                open_keywords = True
+            else:
+                for name, (declared, optional) in fields.items():
+                    parameters.append(declared)
+                    details.append({"name": name, "optional": optional, "keywordOnly": True})
+        return parameters, details, args.vararg is not None, open_keywords
 
     def member(self, owner, declared_by, name, kind, static, node, drop_first, scope, self_type, returns=None):
         """Builds a member; scope is the declaring class key, or the declaring module name for functions."""
@@ -1224,7 +1333,7 @@ class Analyzer(object):
             modname, class_scope = scope[0], scope
         else:
             modname, class_scope = scope, None
-        parameters, details, variadic = self.signature(node, drop_first, modname, self_type, class_scope)
+        parameters, details, variadic, open_keywords = self.signature(node, drop_first, modname, self_type, class_scope)
         if returns is None:
             returns = self.render(modname, node.returns, self_type, class_scope)
         return {
@@ -1237,6 +1346,7 @@ class Analyzer(object):
             "parameters": parameters,
             "parameterDetails": details,
             "variadic": variadic,
+            "variadicKeywords": open_keywords,
         }
 
     def dataclass_options(self, key):
@@ -1574,6 +1684,7 @@ def member_sort_key(item):
         item["declaredBy"],
         json.dumps(item["parameterDetails"], sort_keys=True),
         item["variadic"],
+        item.get("variadicKeywords", False),
         item.get("exclusion", ""),
     )
 

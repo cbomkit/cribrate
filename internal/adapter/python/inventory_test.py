@@ -546,6 +546,98 @@ class WheelInventoryTest(InventoryTestCase):
 
 
 class BehaviourTest(InventoryTestCase):
+    def test_generic_unpack_supplies_keyword_only_parameters(self):
+        files = {
+            "pkg-1.0.dist-info/METADATA": METADATA,
+            "pkg/dh.pyi": """
+                from typing import Callable, Generic, TypedDict, TypeVar
+                from typing_extensions import NotRequired, Unpack
+                T = TypeVar("T")
+                class Key: ...
+                class Request(TypedDict, Generic[T]):
+                    kdf: Callable[[bytes], T]
+                    static_priv: NotRequired[Key]
+                    static_pub: NotRequired[Key]
+                def key_agreement(**kwargs: Unpack[Request[T]]) -> T: ...
+            """,
+        }
+        data = self.inventory(self.wheel(files))
+        member = Index(data).member("pkg.dh", "key_agreement")
+        self.assertEqual(member["parameters"], ["typing.Callable", "pkg.dh.Key", "pkg.dh.Key"])
+        self.assertEqual(
+            member["parameterDetails"],
+            [
+                {"name": "kdf", "keywordOnly": True, "optional": False},
+                {"name": "static_priv", "keywordOnly": True, "optional": True},
+                {"name": "static_pub", "keywordOnly": True, "optional": True},
+            ],
+        )
+        self.assertIn("typing.Callable", data["hierarchy"])
+        self.assertFalse(member["variadicKeywords"])
+
+    def test_unpack_inherits_requiredness_and_declaring_scope(self):
+        files = {
+            "pkg-1.0.dist-info/METADATA": METADATA,
+            "pkg/options.py": """
+                import typing_extensions as te
+                from typing import Optional
+                class Curve: ...
+                class Base(te.TypedDict):
+                    curve: Optional[Curve]
+                    key: te.NotRequired[bytes]
+                class Options(Base, total=False):
+                    seed: bytes
+                    d: te.Annotated[te.Required[int], "required"]
+            """,
+            "pkg/api.py": """
+                from typing import Unpack as Kw
+                from .options import Options
+                class Factory:
+                    def construct(self, size: int, *, flag: bool = True, **kw: "Kw[Options]"): ...
+            """,
+        }
+        member = Index(self.inventory(self.wheel(files))).member("pkg.api.Factory", "construct")
+        self.assertEqual(member["parameters"], ["int", "bool", "pkg.options.Curve | None", "bytes", "bytes", "int"])
+        self.assertEqual(
+            [(p["name"], p["optional"], p["keywordOnly"]) for p in member["parameterDetails"]],
+            [
+                ("size", False, False), ("flag", True, True), ("curve", False, True),
+                ("key", True, True), ("seed", True, True), ("d", False, True),
+            ],
+        )
+        self.assertFalse(member["variadicKeywords"])
+
+    def test_open_keywords_and_functional_typed_dicts(self):
+        files = {
+            "pkg-1.0.dist-info/METADATA": METADATA,
+            "pkg/__init__.py": """
+                import typing as t
+                Options = t.TypedDict("Options", {"size": t.Required[int], "flag": bool}, total=False)
+                class Partial(t.TypedDict, UnknownBase):
+                    name: str
+                def known(**kw: t.Unpack["Options"]): ...
+                def unknown(**kw: t.Unpack[Partial]): ...
+                def generate(**kw: t.Union[str, int]): ...
+                def plain(**kw): ...
+                def none(): ...
+                def mixed(value: int, *args, **kw): ...
+            """,
+        }
+        index = Index(self.inventory(self.wheel(files)))
+        known = index.member("pkg", "known")
+        self.assertEqual(known["parameters"], ["int", "bool"])
+        self.assertEqual([p["optional"] for p in known["parameterDetails"]], [False, True])
+        self.assertFalse(known["variadicKeywords"])
+        for name in ("unknown", "generate", "plain"):
+            member = index.member("pkg", name)
+            self.assertTrue(member["variadicKeywords"])
+            self.assertFalse(member["variadic"])
+            self.assertEqual(member["parameters"], [])
+        self.assertFalse(index.member("pkg", "none")["variadicKeywords"])
+        mixed = index.member("pkg", "mixed")
+        self.assertEqual(mixed["parameters"], ["int"])
+        self.assertTrue(mixed["variadic"] and mixed["variadicKeywords"])
+
     def test_sibling_functions_supplement_but_do_not_override_stubs(self):
         files = {
             "pkg-1.0.dist-info/METADATA": METADATA,

@@ -192,7 +192,11 @@ func TestInventoryContract(t *testing.T) {
 		want   string
 	}{
 		{"valid", func(d map[string]any) {}, ""},
-		{"new schema version", func(d map[string]any) { d["schemaVersion"] = 3 }, "api-inventory"},
+		{"new schema version", func(d map[string]any) { d["schemaVersion"] = 4 }, "api-inventory"},
+		{"v3 field on v2", func(d map[string]any) {
+			d["schemaVersion"] = 2
+			d["members"].([]any)[0].(map[string]any)["variadicKeywords"] = true
+		}, "api-inventory"},
 		{"v2 field on v1", func(d map[string]any) { d["directMembers"] = []any{} }, "api-inventory"},
 		{"unknown direct owner", func(d map[string]any) {
 			d["schemaVersion"] = 2

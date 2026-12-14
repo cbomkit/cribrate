@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,7 +188,7 @@ class HashAlgorithm:
 class SHA256(HashAlgorithm):
     def __init__(self, data: Buffer, *, strict: bool = False) -> None: ...
 
-def digest(algorithm: HashAlgorithm, data: bytes) -> bytes: ...
+def digest(algorithm: HashAlgorithm, data: bytes, **kwargs) -> bytes: ...
 `,
 	})
 	request := adapter.Request{Library: coverage.Library{ID: "pkg", Adapter: "python"}, Language: "python", Version: "1.0", ArtifactPath: artifact, Namespaces: []coverage.Namespace{{Name: "pkg", Recursive: true}}}
@@ -208,7 +209,7 @@ def digest(algorithm: HashAlgorithm, data: bytes) -> bytes: ...
 	if constructor == nil || constructor.Parameters[0] != "bytes | bytearray" || !constructor.ParameterDetails[1].KeywordOnly {
 		t.Fatalf("constructor: %+v", constructor)
 	}
-	if function == nil || function.Kind != "function" || function.ReturnType != "bytes" {
+	if function == nil || function.Kind != "function" || function.ReturnType != "bytes" || !function.VariadicKeywords || function.Variadic {
 		t.Fatalf("module function: %+v", function)
 	}
 
@@ -219,8 +220,14 @@ def digest(algorithm: HashAlgorithm, data: bytes) -> bytes: ...
 	}
 	request.InventoryPath = saved
 	t.Setenv("CRIBRATE_PYTHON", filepath.Join(t.TempDir(), "absent-python"))
-	if _, err := (Adapter{}).Inventory(context.Background(), request); err != nil {
+	reused, err := (Adapter{}).Inventory(context.Background(), request)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.EqualFunc(reused.Members, inventory.Members, func(a, b coverage.Member) bool {
+		return coverage.Signature(a) == coverage.Signature(b)
+	}) {
+		t.Fatal("saved inventory changed callable signatures")
 	}
 	request.Version = "2.0"
 	if _, err := (Adapter{}).Inventory(context.Background(), request); err == nil || !strings.Contains(err.Error(), "differs from the requested version") {

@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cbomkit:cribrate:api-inventory:2",
-  "title": "cribrate ecosystem API inventory v1 and v2",
+  "$id": "urn:cbomkit:cribrate:api-inventory:3",
+  "title": "cribrate ecosystem API inventory v1–v3",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "language", "library", "adapter", "runtime", "artifactVersion", "artifactSha256", "namespaceSeparator", "universalTypes", "namespaces", "symbols", "hierarchy", "types", "members"],
   "properties": {
     "$schema": {"type": "string"},
-    "schemaVersion": {"enum": [1, 2]},
+    "schemaVersion": {"enum": [1, 2, 3]},
     "language": {"$ref": "#/$defs/name"},
     "library": {
       "type": "object", "additionalProperties": false, "required": ["id", "version"],
@@ -56,7 +56,8 @@
             }
           }
         },
-        "variadic": {"type": "boolean", "description": "Accepts further positional arguments beyond the declared parameters"}
+        "variadic": {"type": "boolean", "description": "Accepts further positional arguments beyond the declared parameters"},
+        "variadicKeywords": {"type": "boolean", "description": "Accepts additional keywords whose names are not statically known"}
       },
       "allOf": [{
         "if": {"properties": {"kind": {"enum": ["method", "function", "variable"]}}},
@@ -80,9 +81,21 @@
       "additionalProperties": {"$ref": "#/$defs/name"}
     }
   },
-  "if": {"properties": {"schemaVersion": {"const": 1}}},
-  "then": {"properties": {"directMembers": false, "unresolvedAliases": false}},
+  "allOf": [
+    {
+      "if": {"properties": {"schemaVersion": {"const": 1}}},
+      "then": {"properties": {"directMembers": false, "unresolvedAliases": false}}
+    },
+    {
+      "if": {"properties": {"schemaVersion": {"maximum": 2}}},
+      "then": {"properties": {
+        "members": {"$ref": "#/$defs/legacyMembers"},
+        "directMembers": {"$ref": "#/$defs/legacyMembers"}
+      }}
+    }
+  ],
   "$defs": {
+    "legacyMembers": {"items": {"properties": {"variadicKeywords": false}}},
     "name": {"type": "string", "minLength": 1},
     "names": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
     "producer": {

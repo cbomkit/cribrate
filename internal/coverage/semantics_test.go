@@ -110,6 +110,78 @@ func TestPythonNamedBinding(t *testing.T) {
 	}
 }
 
+func TestPythonKeywordArguments(t *testing.T) {
+	closed := details(method("pkg", "generate", "str", "bytes"), "curve", "?seed")
+	for index := range closed.ParameterDetails {
+		closed.ParameterDetails[index].KeywordOnly = true
+	}
+	open := method("pkg", "generate")
+	open.VariadicKeywords = true
+	mixed := details(method("pkg", "generate", "str"), "curve")
+	mixed.VariadicKeywords = true
+	curve := named(declaration("root", "pkg", "generate", "str"), "curve")
+	other := named(declaration("root", "pkg", "generate", "str"), "other")
+	positional := declaration("root", "pkg", "generate", "str")
+	zero := declaration("root", "pkg", "generate")
+	anyArgs := withRule(zero, func(rule *Rule) { rule.ArgumentMode = "any" })
+
+	for _, test := range []struct {
+		name   string
+		member Member
+		rule   Rule
+		want   string
+	}{
+		{"known keyword", closed, curve, "direct"},
+		{"undeclared keyword", closed, other, "missing"},
+		{"required keyword omitted", closed, zero, "missing"},
+		{"keyword only", closed, positional, "missing"},
+		{"open keyword", open, curve, "review"},
+		{"open does not accept positional", open, positional, "missing"},
+		{"open is not zero arity", open, zero, "review"},
+		{"unrestricted rule", open, anyArgs, "direct"},
+		{"explicit before open", mixed, curve, "direct"},
+		{"unknown cannot bind by position", mixed, other, "review"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			inventory := Inventory{Language: "python", Members: []Member{test.member}}
+			if got := statuses(t, inventory, []Rule{test.rule}); got[0] != test.want {
+				t.Fatalf("got %s, want %s", got[0], test.want)
+			}
+		})
+	}
+
+	inventory := Inventory{Language: "python", Members: []Member{open, method("pkg", "generate")}}
+	got := bySignature(inventory, []Rule{curve}, "root")
+	if got["pkg#generate(**kwargs)"] != "review" || got["pkg#generate()"] != "missing" {
+		t.Fatalf("merged **kwargs with an empty signature: %v", got)
+	}
+	alternate := details(method("pkg", "generate", "str", "bytes"), "algorithm", "?seed")
+	alternate.ParameterDetails[0].KeywordOnly = true
+	alternate.ParameterDetails[1].KeywordOnly = true
+	inventory.Members = []Member{closed, alternate}
+	got = bySignature(inventory, []Rule{curve}, "root")
+	if got["pkg#generate(curve: str, seed: bytes)"] != "direct" || got["pkg#generate(algorithm: str, seed: bytes)"] != "missing" {
+		t.Fatalf("merged different keyword overloads: %v", got)
+	}
+}
+
+func TestPythonKeywordDependencyEvidence(t *testing.T) {
+	agreement := details(method("pkg", "agree", "typing.Callable", "pkg.Key"), "kdf", "?key")
+	agreement.ParameterDetails[0].KeywordOnly = true
+	agreement.ParameterDetails[1].KeywordOnly = true
+	root := named(declaration("root", "pkg", "agree", "*", "*"), "kdf", "?key")
+	root.Parameters[1].Children = []string{"import"}
+	rules := []Rule{root, declaration("import", "pkg", "import_key", "bytes")}
+	inventory := Inventory{Language: "python", Members: []Member{agreement, method("pkg", "import_key", "bytes")}}
+	if got := statuses(t, inventory, rules); !reflect.DeepEqual(got, []string{"direct", "contextual"}) {
+		t.Fatalf("declared keywords did not reach the import: %v", got)
+	}
+	inventory.Members[0] = Member{Owner: "pkg", DeclaredBy: "pkg", Name: "agree", Kind: "function", VariadicKeywords: true}
+	if got := statuses(t, inventory, rules); !reflect.DeepEqual(got, []string{"review", "review"}) {
+		t.Fatalf("uncertain keyword evidence should propagate: %v", got)
+	}
+}
+
 func TestGoSemantics(t *testing.T) {
 	newCipher := withMember(method("crypto/aes", "NewCipher", "[]byte"), func(m *Member) { m.Kind, m.Static, m.ReturnType = "function", true, "crypto/cipher.Block" })
 	gcm := withMember(method("crypto/cipher", "NewGCM", "crypto/cipher.Block"), func(m *Member) { m.Kind, m.Static, m.ReturnType = "function", true, "crypto/cipher.AEAD" })

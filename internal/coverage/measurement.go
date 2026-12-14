@@ -433,6 +433,7 @@ func limitations(language string) []string {
 	case "python":
 		return append(common,
 			"Python types come from annotations in source and stub files without importing the package. Unannotated parameters accept any value.",
+			"Keywords accepted only through open-ended **kwargs require review because the supported names are unknown.",
 			"The detector resolves argument types only when values are traceable, so incompatible annotations are review rather than misses.",
 			"Rules that name a function as their owner apply to methods of the function's annotated return type.")
 	case "go":
