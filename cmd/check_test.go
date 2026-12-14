@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -64,11 +65,14 @@ func (f suiteFixture) setRules(t *testing.T, names ...string) {
 	})
 }
 
+func (f suiteFixture) checkArgs(extra ...string) []string {
+	return append([]string{"check", "--rules", f.rules, "--profiles", f.profiles, "--baseline", f.baseline, "--cache", f.cache}, extra...)
+}
+
 func (f suiteFixture) check(t *testing.T, extra ...string) (string, string, error) {
 	t.Helper()
-	args := append([]string{"check", "--rules", f.rules, "--profiles", f.profiles, "--baseline", f.baseline, "--cache", f.cache}, extra...)
 	var stdout, stderr bytes.Buffer
-	err := Execute(context.Background(), args, &stdout, &stderr)
+	err := Execute(context.Background(), f.checkArgs(extra...), &stdout, &stderr)
 	return stdout.String(), stderr.String(), err
 }
 
@@ -81,6 +85,45 @@ func exitCode(err error) int {
 		return exit.Code
 	}
 	return 2
+}
+
+// TestReleaseVersion runs the release binary, since go test builds its own
+// executable with different module metadata.
+func TestReleaseVersion(t *testing.T) {
+	tag := os.Getenv("CRIBRATE_TEST_RELEASE")
+	if tag == "" {
+		t.Skip("set CRIBRATE_TEST_RELEASE to check bin/cribrate against a release tag")
+	}
+	cli := filepath.Join("..", "bin", "cribrate")
+	want := strings.TrimPrefix(tag, "v")
+	out, err := exec.Command(cli, "--version").CombinedOutput()
+	if err != nil || string(out) != want+"\n" {
+		t.Fatalf("%s: --version = %q, want %q (error: %v)", tag, out, want, err)
+	}
+
+	f := newSuiteFixture(t)
+	reports := filepath.Join(f.root, "reports")
+	if out, err := exec.Command(cli, f.checkArgs("--update", "--reports", reports)...).CombinedOutput(); err != nil {
+		t.Fatalf("check --update: %v\n%s", err, out)
+	}
+	baseline, err := coverage.LoadBaseline(f.baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if baseline.ToolVersion != want {
+		t.Fatalf("%s: baseline toolVersion = %q, want %q", tag, baseline.ToolVersion, want)
+	}
+	data, err := os.ReadFile(filepath.Join(reports, "example@v1.0.0.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report coverage.Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatal(err)
+	}
+	if got := report.Metadata["toolVersion"]; got != want {
+		t.Fatalf("%s: report metadata.toolVersion = %v, want %q", tag, got, want)
+	}
 }
 
 func TestCheckGatesCoverageAgainstBaseline(t *testing.T) {
@@ -321,8 +364,9 @@ func TestCheckRequiresBaselineUnlessUpdating(t *testing.T) {
 
 	// --fail-on change also detects a baseline whose bytes differ from the measurement.
 	mutateDocument(t, f.baseline, func(d map[string]any) { d["toolVersion"] = "0.0.1" })
-	if _, _, err := f.check(t); err != nil {
-		t.Fatalf("tool version difference failed the default policy: %v", err)
+	stdout, _, err := f.check(t)
+	if err != nil || !strings.Contains(stdout, "measured by cribrate 0.0.1 and this check by "+NewRootCommand().Version+";") {
+		t.Fatalf("expected a version warning under the default policy: %v\n%s", err, stdout)
 	}
 	if _, _, err := f.check(t, "--fail-on", "change"); exitCode(err) != 1 || !strings.Contains(err.Error(), "cribrate version differs") {
 		t.Fatalf("stale baseline passed --fail-on change: %v", err)
