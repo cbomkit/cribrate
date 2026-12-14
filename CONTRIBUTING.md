@@ -68,6 +68,29 @@ JSON and schema are the public interchange boundary.
 To support a new ecosystem, follow
 [Adding an adapter](docs/adapters.md#adding-an-adapter).
 
+## Verifying a release
+
+`go install github.com/cbomkit/cribrate@vX.Y.Z` embeds the module version.
+Go 1.24 and newer also identify a clean tagged Git checkout automatically.
+There is no release number to bump in source.
+
+On a clean release tag, verify the binary before publishing:
+
+```sh
+tag=$(git describe --tags --exact-match)
+go build -trimpath -o bin/cribrate .
+CRIBRATE_TEST_RELEASE="$tag" go test -count=1 ./cmd -run '^TestReleaseVersion$'
+```
+
+For a Go 1.23 source build, replace the build command with:
+
+```sh
+go build -trimpath -ldflags "-X github.com/cbomkit/cribrate/internal/app.sourceVersion=$tag" -o bin/cribrate .
+```
+
+CI runs the same check on `v*` tags. It compares `--version`, a freshly
+generated baseline and a measurement report with the tag using an offline suite.
+
 ## Commits
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/),

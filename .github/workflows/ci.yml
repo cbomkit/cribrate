@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -44,7 +45,15 @@ jobs:
           go mod tidy -diff
 
       - name: Build CLI
-        run: go build -trimpath -o bin/cribrate .
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag && "${{ matrix.go }}" == 1.23.x ]]; then
+            go build -trimpath -ldflags "-X github.com/cbomkit/cribrate/internal/app.sourceVersion=$GITHUB_REF_NAME" -o bin/cribrate .
+          else
+            go build -trimpath -o bin/cribrate .
+          fi
+      - name: Check CLI and baseline against release tag
+        if: github.ref_type == 'tag'
+        run: CRIBRATE_TEST_RELEASE="$GITHUB_REF_NAME" go test -count=1 ./cmd -run '^TestReleaseVersion$'
       - name: Vet
         run: go vet ./...
       - name: Test Go packages

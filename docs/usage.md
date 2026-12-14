@@ -147,8 +147,15 @@ now. Profile scope edits change the percentage without being regressions.
 another file. Only `--update` accepts a missing or invalid baseline, so a gating
 check cannot pass by deleting it. `--output` writes the comparison as JSON,
 `--summary` appends a Markdown summary such as to `$GITHUB_STEP_SUMMARY`, and
-`--reports` writes the full report of every measurement. The baseline contains
-no timestamps or revisions, so unchanged coverage rewrites identical bytes.
+`--reports` writes the full report of every measurement. The same cribrate
+version and coverage produce identical baseline bytes.
+
+`cribrate --version` prints the tool version recorded in the baseline's
+`toolVersion` and each report's `metadata.toolVersion`. A release tag `vX.Y.Z`
+appears as `X.Y.Z`. Development builds keep Go's pseudo-version or `+dirty`
+suffix when available and otherwise report `devel`. If the baseline was made
+with a different version, `check` warns and `--fail-on change` fails. Use
+`check --update` to regenerate the baseline after reviewing the differences.
 
 A measurement is named after its profile file and release, such as
 `x-crypto-kdf@v0.45.0`. Library releases are immutable, so a change in coverage
