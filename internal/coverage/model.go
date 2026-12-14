@@ -236,7 +236,7 @@ type Type struct {
 	Abstract  bool   `json:"abstract"`
 	Interface bool   `json:"interface"`
 	Enum      bool   `json:"enum"`
-	// Module marks a Python module or Go package that owns free functions.
+	// Module marks a module, package or library that owns free functions.
 	Module bool `json:"module,omitempty"`
 }
 
@@ -262,6 +262,11 @@ type Member struct {
 	Variadic bool `json:"variadic,omitempty"`
 	// VariadicKeywords accepts additional keywords whose names are unknown.
 	VariadicKeywords bool `json:"variadicKeywords,omitempty"`
+	// C library functions can be declared by several public headers (v4).
+	Headers    []string `json:"headers,omitempty"`
+	Macro      bool     `json:"macro,omitempty"`
+	Conditions []string `json:"conditions,omitempty"`
+	Platforms  []string `json:"platforms,omitempty"`
 }
 
 type Edge struct {

@@ -16,10 +16,10 @@ must match the selected JDK, so a check can measure several releases. The
 [adapter contract](adapters.md#profile-declared-artifacts) describes the
 `artifact` fields.
 
-Rules for native APIs, such as OpenSSL's C functions or the Windows SSPI called
-from C# through P/Invoke, have no managed artifact to inspect. Measure them with
-a hand-written [API inventory](adapters.md#request-and-result) supplied through
-`--inventory` and `--artifact`.
+For OpenSSL's C functions, see [OpenSSL libcrypto](#openssl-libcrypto).
+Native calls through a managed API, such as Windows SSPI through C# P/Invoke,
+may still need a hand-written [API inventory](adapters.md#request-and-result)
+supplied through `--inventory` and `--artifact`.
 
 Profiles are reviewed selections. New public types appear as unclassified
 until a profile classifies them, which makes the scope provisional. Each profile
@@ -49,6 +49,38 @@ The full format is defined by the
 [scope profile schema](../schemas/scope-profile.schema.json), and
 [testdata/scope-profile.json](../testdata/scope-profile.json) is a minimal
 example.
+
+## OpenSSL libcrypto
+
+The `cpp` adapter measures global C calls against stable OpenSSL 3.x releases.
+The [example profile](../testdata/openssl-evp-digest.json) and
+[fixture manifest](../testdata/cpp.json) can be run from a cribrate checkout:
+
+```sh
+cribrate measure --rules testdata/cpp.json --profile testdata/openssl-evp-digest.json \
+  --version 3.6.0 --output report.json --save-inventory openssl-api.json
+jq '.algorithms.types[].entryPoints[] | {name, status}' report.json
+```
+
+Use `"language": "cpp"`, `"library": "openssl"` and
+`"artifact": {"ecosystem": "openssl", "coordinates": "openssl/openssl"}`.
+Use public header paths as packages, for example
+`{"name": "include/openssl/evp.h", "recursive": false}`. A template such as
+`x509.h.in` is selected as `include/openssl/x509.h`. To inspect all headers,
+use `{"name": "include/openssl", "recursive": true}`. A missing header is an
+error. A header with no public functions or aliases appears in `emptyPackages`.
+
+List entry points in `explicitTypes.libcrypto.methods` with `methodsOnly: true`.
+Include or omit callable macros and functions with feature, platform or
+deprecation conditions by name. A function declared in several headers counts
+once if any declaring header is selected and not excluded. `inventoryPackages`
+can include additional headers for rule follow-ups and raw diagnostics. A listed
+method found only outside the selected headers still appears in `missingMethods`.
+
+The example reports **100% recognized, 0% complete**: the single `libcrypto`
+module has a match for `EVP_MD_fetch`, and `EVP_get_digestbyname`, `EVP_Q_digest`
+and `EVP_sha256` are partial gaps. `check` tracks each entry point separately,
+so adding another match is a gain even when the headline percentage stays flat.
 
 ## Profile versions
 

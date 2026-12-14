@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cbomkit/cribrate/internal/adapter"
+	cppadapter "github.com/cbomkit/cribrate/internal/adapter/cpp"
 	csharpadapter "github.com/cbomkit/cribrate/internal/adapter/csharp"
 	goadapter "github.com/cbomkit/cribrate/internal/adapter/golang"
 	javaadapter "github.com/cbomkit/cribrate/internal/adapter/java"
@@ -38,6 +39,7 @@ func Adapters() map[string]adapter.Adapter {
 		"java":   javaadapter.Adapter{},
 		"python": pythonadapter.Adapter{},
 		"go":     goadapter.Adapter{},
+		"cpp":    cppadapter.Adapter{},
 		"csharp": csharpadapter.Adapter{},
 	}
 }
@@ -144,7 +146,7 @@ func inspect(ctx context.Context, loaded inputs, options Options, log io.Writer)
 
 	// A profile cannot score namespaces that were omitted from artifact inspection.
 	for _, scope := range result.resolved.Packages {
-		if !coverage.CoversNamespace(scope, result.inventory.Namespaces, result.inventory.NamespaceSeparator) {
+		if !result.inventory.CoversPackage(scope) {
 			return inspection{}, fmt.Errorf("inventory does not cover profile package %q; broaden inventoryPackages", scope.Name)
 		}
 	}
@@ -247,7 +249,7 @@ func Review(ctx context.Context, options Options, log io.Writer) (ReviewResult, 
 	for _, name := range algorithms.Drift.Unclassified {
 		candidate := Candidate{Name: name, Package: namespaces[name], EntryPoints: []string{}}
 		for _, member := range inventory.Members {
-			if member.Owner == name && (member.Kind == "constructor" || member.Static) {
+			if member.Owner == name && member.InProfile(inspected.resolved) && (member.Kind == "constructor" || member.Static) {
 				candidate.EntryPoints = append(candidate.EntryPoints, coverage.Signature(member))
 			}
 		}

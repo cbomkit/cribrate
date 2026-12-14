@@ -20,7 +20,7 @@ cribrate validate rule-manifest rules.json
 | Field | Meaning |
 | --- | --- |
 | `schemaVersion` | Contract version, currently `1` |
-| `language` | Language of the rules. `java`, `python`, `go`, and `csharp` have built-in adapters and [matching semantics](adapters.md#matching-semantics-by-language) |
+| `language` | Language of the rules. `java`, `python`, `go`, `csharp`, and `cpp` have built-in adapters and [matching semantics](adapters.md#matching-semantics-by-language) |
 | `detector` | `name`, `revision`, `dirty` (uncommitted changes), and `ruleSet` of the exporting detector. Recorded in reports, not interpreted |
 | `roots` | IDs of the entry rules, where detection starts |
 | `rules` | Every rule reachable from the roots |
@@ -55,6 +55,15 @@ parameter's `children` follow on the argument.
 
 Every ID in `roots` and `children` must name a rule. Rule IDs and rule-set IDs
 must be unique.
+
+For `cpp`, `owners: ["<global>"]` denotes a free function called by its
+unqualified name or with `::`. The function name in `names` is unqualified.
+`libcrypto` is an inventory grouping, not a rule owner. Only `cpp` permits
+`owners: []`; it represents an unsupported member or namespace-qualified call
+and matches nothing. `*` still matches any supported owner or name.
+Use `type: "*"` for every ordered parameter, as in the
+[EVP example](../testdata/cpp.json). Named or typed arguments require review
+even when the spelling matches a declaration.
 
 ## Rule sets and release ranges
 

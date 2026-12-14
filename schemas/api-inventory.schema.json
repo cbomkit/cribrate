@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:cbomkit:cribrate:api-inventory:3",
-  "title": "cribrate ecosystem API inventory v1–v3",
+  "$id": "urn:cbomkit:cribrate:api-inventory:4",
+  "title": "cribrate ecosystem API inventory v1–v4",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "language", "library", "adapter", "runtime", "artifactVersion", "artifactSha256", "namespaceSeparator", "universalTypes", "namespaces", "symbols", "hierarchy", "types", "members"],
   "properties": {
     "$schema": {"type": "string"},
-    "schemaVersion": {"enum": [1, 2, 3]},
+    "schemaVersion": {"enum": [1, 2, 3, 4]},
     "language": {"$ref": "#/$defs/name"},
     "library": {
       "type": "object", "additionalProperties": false, "required": ["id", "version"],
@@ -31,7 +31,7 @@
       "properties": {
         "name": {"$ref": "#/$defs/name"}, "namespace": {"type": "string"},
         "abstract": {"type": "boolean"}, "interface": {"type": "boolean"}, "enum": {"type": "boolean"},
-        "module": {"type": "boolean", "description": "Python module or Go package owning free functions"}
+        "module": {"type": "boolean", "description": "Module, package or library owning free functions"}
       }
     }},
     "members": {"type": "array", "items": {
@@ -44,6 +44,10 @@
         "kind": {"enum": ["constructor", "method", "function", "variable"], "description": "variable is a package-level value, such as Go's rand.Reader"},
         "static": {"type": "boolean"}, "returnType": {"$ref": "#/$defs/name"},
         "exclusion": {"$ref": "#/$defs/name"},
+        "headers": {"$ref": "#/$defs/names", "minItems": 1},
+        "macro": {"type": "boolean"},
+        "conditions": {"$ref": "#/$defs/names"},
+        "platforms": {"$ref": "#/$defs/names"},
         "parameterDetails": {
           "description": "Per-parameter binding details, aligned with parameters. Absent means every parameter is required and positional.",
           "type": "array",
@@ -92,9 +96,21 @@
         "members": {"$ref": "#/$defs/legacyMembers"},
         "directMembers": {"$ref": "#/$defs/legacyMembers"}
       }}
+    },
+    {
+      "if": {"properties": {"schemaVersion": {"const": 4}, "language": {"const": "cpp"}}},
+      "then": {"properties": {
+        "members": {"items": {"required": ["headers"], "properties": {"kind": {"const": "function"}, "static": {"const": true}}}},
+        "directMembers": false
+      }},
+      "else": {"properties": {
+        "members": {"$ref": "#/$defs/withoutHeaders"},
+        "directMembers": {"$ref": "#/$defs/withoutHeaders"}
+      }}
     }
   ],
   "$defs": {
+    "withoutHeaders": {"items": {"properties": {"headers": false, "macro": false, "conditions": false, "platforms": false}}},
     "legacyMembers": {"items": {"properties": {"variadicKeywords": false}}},
     "name": {"type": "string", "minLength": 1},
     "names": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},

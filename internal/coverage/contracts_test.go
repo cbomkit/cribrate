@@ -39,6 +39,13 @@ func TestManifestContract(t *testing.T) {
 		errorContains string
 	}{
 		{"valid", func(d map[string]any) {}, ""},
+		{"empty cpp owners", func(d map[string]any) {
+			d["language"] = "cpp"
+			d["rules"].([]any)[0].(map[string]any)["owners"] = []string{}
+		}, ""},
+		{"empty java owners", func(d map[string]any) {
+			d["rules"].([]any)[0].(map[string]any)["owners"] = []string{}
+		}, "rule-manifest"},
 		{"unknown reference", func(d map[string]any) { d["roots"] = []string{"absent"} }, "unknown rule references"},
 		{"duplicate rule", func(d map[string]any) { rules := d["rules"].([]any); d["rules"] = append(rules, rules[0]) }, "duplicate rule IDs"},
 		{"duplicate set", func(d map[string]any) { sets := d["ruleSets"].([]any); d["ruleSets"] = append(sets, sets[0]) }, "duplicate rule-set IDs"},
@@ -192,7 +199,11 @@ func TestInventoryContract(t *testing.T) {
 		want   string
 	}{
 		{"valid", func(d map[string]any) {}, ""},
-		{"new schema version", func(d map[string]any) { d["schemaVersion"] = 4 }, "api-inventory"},
+		{"new schema version", func(d map[string]any) { d["schemaVersion"] = 5 }, "api-inventory"},
+		{"v4 field on v3", func(d map[string]any) {
+			d["schemaVersion"] = 3
+			d["members"].([]any)[0].(map[string]any)["headers"] = []string{"include/openssl/evp.h"}
+		}, "api-inventory"},
 		{"v3 field on v2", func(d map[string]any) {
 			d["schemaVersion"] = 2
 			d["members"].([]any)[0].(map[string]any)["variadicKeywords"] = true

@@ -12,6 +12,7 @@ adapter that translates native names into the vocabulary used by the language's
 | `python` | Python | PyPI wheels and sdists, local archives or source trees | Embedded `inventory.py`, Python 3.9+, never imports the package |
 | `go` | Go | go.dev source releases (`std`), proxy.golang.org module zips, local trees | `go/parser` in the CLI, no toolchain needed |
 | `csharp` | C# | NuGet packages, including `Microsoft.NETCore.App.Ref` | ECMA-335 metadata reader in the CLI, no .NET SDK needed |
+| `cpp` | C/C++ global calls | OpenSSL 3.x releases, local tarballs or source trees | libcrypto export list and public headers, no C toolchain needed |
 
 ## Request and result
 
@@ -34,12 +35,12 @@ helper processes. Diagnostics go to the writer; stdout belongs to CLI results.
 
 The result must validate against
 [api-inventory.schema.json](../schemas/api-inventory.schema.json). The schema
-accepts v1, v2, and v3 inventories. The same document is written by `--save-inventory`
+accepts v1 through v4 inventories. The same document is written by `--save-inventory`
 and read by `--inventory`.
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | Contract version: `3` for Python, `1` for the other built-in adapters |
+| `schemaVersion` | Contract version: `4` for OpenSSL, `3` for Python, `1` for the other built-in adapters |
 | `language` | Matches the rule manifest and profile; selects matching semantics |
 | `library.id`, `library.version` | Library identity and inspected release |
 | `adapter.name`, `adapter.version` | Inventory producer and its normalization version |
@@ -50,7 +51,7 @@ and read by `--inventory`.
 | `universalTypes` | Broad root types that must not turn arbitrary methods into factory candidates |
 | `symbols` | All artifact type/module symbols, including symbols outside inspected namespaces |
 | `hierarchy` | Direct ancestry by canonical type ID, including external parameter and return types |
-| `types` | Public type/module owners with namespace, abstract/interface/enum flags, and `module` for Python modules and Go packages |
+| `types` | Public type/module owners with namespace, abstract/interface/enum flags, and `module` for Python modules, Go packages and C libraries |
 | `members` | Public callable signatures under their usable receiver/owner |
 | `aliases` | Optional further public names of a symbol, such as Python re-exports and Go type aliases |
 | `directMembers` | Optional since v2: module functions available by qualified name when explicitly listed in a profile |
@@ -75,6 +76,32 @@ dictionary's `total` setting unless `Required` or `NotRequired` overrides it.
 When the key set is unknown, `variadicKeywords` records an open `**kwargs`.
 Rules that depend on an undeclared keyword, and their follow-up rules, need
 review. An unrestricted `any` rule still matches.
+
+### OpenSSL public declarations
+
+The `cpp` adapter intersects live `FUNCTION` records in `util/libcrypto.num`
+with declarations in `include/openssl/*.h` and `*.h.in`. It reads prototypes
+and expands OpenSSL declaration macros such as `DECLARE_ASN1_FUNCTIONS` and
+`DECLARE_PEM_rw` from the headers, without running a compiler, Perl, or the
+release's build scripts. `NOEXIST` and variable records supply no function
+signatures. A full recursive inspection lists exports without public
+declarations on stderr. Malformed exports and conflicting signatures fail
+inspection. The release surface spans build configurations.
+
+Inventory v4 groups the functions under a module named `libcrypto` with the
+same grouping namespace. `namespaces` lists inspected public headers, plus the
+recursive scope when requested. Each static `function` has `headers` listing
+its declaring paths. Raw `byPackage` groups functions by header; the algorithm
+group remains `libcrypto`. `conditions` stores feature and deprecation tokens
+such as `EC` and `DEPRECATEDIN_3_0`; `platforms` stores restrictions such as
+`!VMS`. Both are omitted when empty. Types retain C spelling without parameter
+names. `void` denotes an empty parameter list and `...` sets `variadic`.
+
+Function-like aliases that call a live libcrypto export directly or through
+another wrapper have `macro: true`, their own name and arity, and `*` for
+unknown parameter and return types. A real export takes precedence. Object-like
+aliases, declaration generators, and wrappers in SSL/TLS-specific headers do
+not add entry points. See [profile selection](profiles.md#openssl-libcrypto).
 
 ## Normalization rules
 
@@ -123,6 +150,7 @@ the report's `metadata.matchingSemantics`.
 | Python | Exact qualified names; `Module.Class(...)` reaches constructors; a function name stands for its return type | `.*` prefix wildcards; unresolved values make mismatches review; keywords bind by name | Unrestricted, as the detector traces values by name |
 | Go | Full import paths when both sides have one (`crypto/hkdf` differs from `golang.org/x/crypto/hkdf`), else package names; pointers ignored | Package-name types; no overloading, so mismatches are review | Unrestricted |
 | C# | Simple type names as written in source; no subtype matching for named receivers | Keyword aliases (`int`), argument categories, named and optional binding; known category clashes are rejected | Receiver rules apply to the factory's result type and its subtypes |
+| C/C++ (`cpp`) | `<global>` or `*` matches free functions; empty owners are skipped | Ordered `*` arguments match by count, including variadic tails; typed or named arguments require review | Unrestricted |
 
 A Python rule parameter can name a module that produces the argument. For
 example, a rule expecting `pkg.keys` can match a parameter declared as `Key`
@@ -152,7 +180,15 @@ overrides acquisition scope.
 
 Downloads are published to the cache only after verification: JAR manifests,
 PyPI SHA-256 digests, Go module zip layout, Go release `VERSION`, and NuGet
-`.nuspec` metadata.
+`.nuspec` metadata, and OpenSSL's published SHA-256 digest.
+
+For `openssl`, the adapter downloads `openssl-<version>.tar.gz` and its
+`.sha256` from the `openssl-<version>` GitHub release of `openssl/openssl`.
+It verifies the archive before caching and rechecks the digest on cache hits.
+A local `--artifact` works offline: a tarball is checked against an adjacent
+`.sha256` when present, and a tree is identified by its `VERSION.dat`, export
+list and public header sources. Reuse an inventory with the original tarball
+or tree via `--inventory` and `--artifact`.
 
 For a PyPI release, cribrate skips yanked files and prefers Python 3 wheels:
 universal first, then `abi3`, then other platform wheels. Static inspection
@@ -171,6 +207,7 @@ with Python 3, inspection fails rather than substituting another release.
 | `go` (std) | Go release such as `1.24.0` | `VERSION` in the source release or GOROOT |
 | `go` (module) | Module version such as `v0.45.0` | Module proxy path and `go.mod` module path |
 | `csharp` | NuGet version such as `9.0.0` | `.nuspec` version |
+| `cpp` | Stable OpenSSL `3.x.y`, for example `3.6.0` | Exact `MAJOR`, `MINOR`, and `PATCH` in `VERSION.dat`, without prerelease or build tags |
 
 ## Profile-declared artifacts
 
@@ -188,7 +225,8 @@ artifact it measures:
 }
 ```
 
-`ecosystem` is `maven`, `jdk`, `pypi`, `go`, or `nuget`. `repository` changes the
+`ecosystem` is `maven`, `jdk`, `pypi`, `go`, `nuget`, or `openssl` (coordinates
+`openssl/openssl`). `repository` changes the
 Maven repository. `dependencies` adds Maven JARs to the inspection class path or
 NuGet packages that supply base types. `framework` selects a NuGet target
 framework folder; otherwise the newest .NET, then .NET Standard, folder is used.

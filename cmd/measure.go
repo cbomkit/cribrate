@@ -50,7 +50,7 @@ func newMeasureCommand() *cobra.Command {
 	flags.StringVar(&options.Profile, "profile", "", "Library scope profile (required)")
 	flags.StringVar(&options.Version, "version", "", "Exact library release (required)")
 	flags.StringVar(&options.Output, "output", "", "Coverage JSON destination (required)")
-	flags.StringVar(&options.Artifact, "artifact", "", "Use a local artifact: JAR, wheel, sdist, Go module zip or source tree, .nupkg, or JDK home")
+	flags.StringVar(&options.Artifact, "artifact", "", "Use a local artifact: JAR, wheel, sdist, Go module zip, OpenSSL tarball, source tree, .nupkg, or JDK home")
 	flags.StringVar(&options.Artifact, "jar", "", "Alias of --artifact for Java JARs")
 	flags.StringVar(&options.Cache, "cache", filepath.Join(home, ".cache", "cribrate"), "Artifact cache")
 	flags.StringVar(&options.Inventory, "inventory", "", "Reuse an inventory verified against --artifact")

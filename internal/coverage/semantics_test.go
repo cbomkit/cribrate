@@ -294,6 +294,51 @@ func TestGoSemantics(t *testing.T) {
 	}
 }
 
+func TestCPPGlobalFunctions(t *testing.T) {
+	function := Member{Owner: "libcrypto", DeclaredBy: "libcrypto", Kind: "function", Static: true, Name: "fetch", Parameters: []string{"int"}}
+	root := declaration("root", "<global>", "fetch", "*")
+	for _, tc := range []struct {
+		name   string
+		rule   Rule
+		member Member
+		want   string
+	}{
+		{"global", root, function, "direct"},
+		{"empty owner", withRule(root, func(r *Rule) { r.Owners = nil }), function, "missing"},
+		{"module is not a receiver", declaration("root", "libcrypto", "fetch", "*"), function, "missing"},
+		{"member call", root, method("libcrypto", "fetch", "int"), "missing"},
+		{"wildcards", declaration("root", "*", "*", "*"), function, "direct"},
+		{"ordered zero", declaration("root", "<global>", "fetch"), function, "missing"},
+		{"any", withRule(declaration("root", "<global>", "fetch"), func(r *Rule) { r.ArgumentMode = "any" }), function, "direct"},
+		{"even identical types need review", declaration("root", "<global>", "fetch", "int"), function, "review"},
+		{"named", withRule(root, func(r *Rule) { r.NamedParameters = true }), function, "review"},
+		{"too many", declaration("root", "<global>", "fetch", "*", "*"), function, "missing"},
+		{"variadic", declaration("root", "<global>", "fetch", "*", "*"), withMember(function, func(m *Member) { m.Variadic = true }), "direct"},
+		{"typed tail", declaration("root", "<global>", "fetch", "*", "int"), withMember(function, func(m *Member) { m.Variadic = true }), "review"},
+		{"missing fixed argument", declaration("root", "<global>", "fetch"), withMember(function, func(m *Member) { m.Variadic = true }), "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inventory := Inventory{Language: "cpp", Members: []Member{tc.member}}
+			if got := statuses(t, inventory, []Rule{tc.rule}); got[0] != tc.want {
+				t.Fatalf("got %s, want %s", got[0], tc.want)
+			}
+		})
+	}
+
+	root.Children = []string{"use"}
+	root.Parameters[0].Children = []string{"make"}
+	rules := []Rule{root, declaration("use", "<global>", "use"), declaration("make", "<global>", "make")}
+	inventory := Inventory{Language: "cpp", Members: []Member{function,
+		{Owner: "other", Name: "use", Kind: "function"}, {Owner: "other", Name: "make", Kind: "function"}}}
+	if got := statuses(t, inventory, rules); !reflect.DeepEqual(got, []string{"direct", "contextual", "contextual"}) {
+		t.Fatalf("unrestricted follow-ups: %v", got)
+	}
+	root.Parameters[0].Type = "int"
+	if got := statuses(t, inventory, rules); !reflect.DeepEqual(got, []string{"review", "review", "review"}) {
+		t.Fatalf("review evidence lost on follow-ups: %v", got)
+	}
+}
+
 func TestCSharpSemantics(t *testing.T) {
 	create := withMember(method("System.Security.Cryptography.Aes", "Create"), func(m *Member) { m.Static, m.ReturnType = true, "System.Security.Cryptography.Aes" })
 	inherited := withMember(method("System.Security.Cryptography.AesCng", "set_Mode", "System.Security.Cryptography.CipherMode"), func(m *Member) {

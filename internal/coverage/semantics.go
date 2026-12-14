@@ -9,6 +9,10 @@ import (
 // calls. The zero-value language falls back to Java's nominal, hierarchy-aware matching.
 type Semantics struct {
 	Language string `json:"language"`
+	// GlobalOwner is the detector's spelling for calls to free functions.
+	GlobalOwner string `json:"globalOwner,omitempty"`
+	// ArityOnly means the detector cannot establish argument types.
+	ArityOnly bool `json:"arityOnly,omitempty"`
 	// OwnerHierarchy lets a non-exact rule owner match subtypes.
 	OwnerHierarchy bool `json:"ownerHierarchy"`
 	// ReceiverScope restricts receiver follow-up rules: "owner" keeps the parent's matched
@@ -52,6 +56,8 @@ func SemanticsFor(language string) Semantics {
 		}
 	case "go":
 		return Semantics{Language: language, Normalization: "go-package-name", UnrelatedArguments: "review", FieldConstructors: true, AnyTypes: []string{"any", "interface{}"}}
+	case "cpp":
+		return Semantics{Language: language, GlobalOwner: "<global>", ArityOnly: true, UnrelatedArguments: "review"}
 	case "csharp":
 		return Semantics{
 			Language: language, ReceiverScope: "result", ParameterScope: true, Normalization: "csharp-simple-name",

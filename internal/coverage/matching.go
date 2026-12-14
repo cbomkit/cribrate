@@ -274,6 +274,12 @@ type callForm struct {
 }
 
 func (m *matcher) callForms(member Member) []callForm {
+	if m.semantics.GlobalOwner != "" {
+		if member.Kind != "function" {
+			return nil
+		}
+		return []callForm{{name: member.Name, owners: []string{m.semantics.GlobalOwner}}}
+	}
 	owners := m.identities(m.ownerKey(member.Owner))
 	if m.semantics.ClassCallConstructors && member.Kind != "constructor" && member.DeclaredBy != member.Owner {
 		owners = append(owners, m.identities(m.ownerKey(member.DeclaredBy))...)
@@ -358,6 +364,15 @@ func (m *matcher) signature(member Member, forms []callForm, rule Rule) string {
 		return ""
 	}
 	if rule.ArgumentMode == "any" {
+		return "compatible"
+	}
+	if m.semantics.ArityOnly {
+		if !accepts(member, len(rule.Parameters)) {
+			return ""
+		}
+		if rule.NamedParameters || slices.ContainsFunc(rule.Parameters, func(p Parameter) bool { return p.Type != "*" }) {
+			return "review"
+		}
 		return "compatible"
 	}
 	if member.VariadicKeywords && len(member.Parameters) == 0 && len(rule.Parameters) == 0 {
@@ -489,6 +504,9 @@ func (m *matcher) fields(member Member, rule Rule) string {
 
 // resolved reports whether a rule owner names something in the inventory.
 func (m *matcher) resolved(owner string, symbols map[string]bool) bool {
+	if m.semantics.GlobalOwner != "" {
+		return owner == "*" || owner == m.semantics.GlobalOwner
+	}
 	owner = m.ownerKey(owner)
 	if owner == "*" || symbols[owner] || len(m.results[owner]) > 0 {
 		return true
@@ -520,6 +538,9 @@ func Signature(member Member) string {
 	}
 	if member.VariadicKeywords {
 		parameters = append(slices.Clip(parameters), "**kwargs")
+	}
+	if member.Variadic && len(member.Headers) > 0 {
+		parameters = append(slices.Clip(parameters), "...")
 	}
 	return member.Owner + "#" + member.Name + "(" + strings.Join(parameters, ", ") + ")"
 }
