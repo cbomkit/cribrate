@@ -20,8 +20,8 @@ miss.
 - **Detector-agnostic.** Any detector that exports its rules as a
   [rule manifest](docs/rule-manifest.md) can be measured.
 - **Exact releases.** Downloads the requested version from Maven, PyPI, the Go
-  module proxy, go.dev, or NuGet, verifies it, and caches it.
-- **Java, Python, Go, and C#.** Each language is matched with its own call
+  module proxy, go.dev, NuGet, or OpenSSL releases, verifies it, and caches it.
+- **Java, Python, Go, C#, and OpenSSL C APIs.** Each language is matched with its own call
   semantics, such as Java subtyping or Python keyword arguments.
 - **Version-aware rules.** Rule sets declare the library releases they apply
   to, and only the rules for the measured release are counted.
@@ -29,7 +29,7 @@ miss.
   missing or partially covered implementation, down to the entry point.
 - **A CI gate.** `check` compares a suite of libraries with a committed
   baseline and fails when a covered entry point loses its rule.
-- **Few dependencies.** A single binary. Go and C# need no toolchain, and
+- **Few dependencies.** A single binary. Go, C#, and OpenSSL need no toolchain, and
   Python packages are read statically, never imported.
 
 ## Installation
@@ -57,6 +57,7 @@ Python artifacts needs a runtime; measuring a saved inventory needs none:
 | Python | Python 3.9+ (`python3`, or set `CRIBRATE_PYTHON`) |
 | Go | Nothing |
 | C# | Nothing |
+| C/C++ (`cpp`, OpenSSL 3.x libcrypto) | Nothing |
 
 ## Quick start
 
@@ -149,9 +150,18 @@ cribrate measure --rules rules.json --profile profile.json --version v0.45.0 --o
 
 cribrate downloads the artifact the profile names and caches it in
 `~/.cache/cribrate`. Pass `--artifact` to measure a local JAR, wheel, sdist,
-`.nupkg`, Go module, source tree, or JDK home instead. `--save-inventory` keeps
+`.nupkg`, Go module, OpenSSL tarball, source tree, or JDK home instead. `--save-inventory` keeps
 the inspected API, so you can measure later rule exports without inspecting the
 release again.
+
+For an [OpenSSL EVP example](docs/profiles.md#openssl-libcrypto), run from this checkout:
+
+```sh
+cribrate measure --rules testdata/cpp.json --profile testdata/openssl-evp-digest.json --version 3.6.0 --output report.json
+```
+
+The fixture rule recognizes `EVP_MD_fetch`. The other three selected functions
+appear under `gaps.partial` because they belong to the same `libcrypto` module.
 
 ### Gate coverage in CI
 

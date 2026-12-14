@@ -55,6 +55,15 @@ func DetectDrift(inventory Inventory, profile Profile, selection []ScopeDecision
 		present[descriptor.Name] = true
 		namespaces = append(namespaces, descriptor.Namespace)
 	}
+	if inventory.Language == "cpp" {
+		headers := map[string]bool{}
+		for _, member := range inventory.Members {
+			for _, header := range member.Headers {
+				headers[header] = true
+			}
+		}
+		namespaces = sortedKeys(headers)
+	}
 	for _, decision := range selection {
 		if decision.Status == "unclassified" {
 			drift.Unclassified = append(drift.Unclassified, decision.Name)
@@ -84,6 +93,9 @@ func DetectDrift(inventory Inventory, profile Profile, selection []ScopeDecision
 	declared := map[string]map[string]bool{}
 	statics := map[string]bool{}
 	for _, member := range inventory.Members {
+		if !member.InProfile(profile) {
+			continue
+		}
 		if declared[member.Owner] == nil {
 			declared[member.Owner] = map[string]bool{}
 		}

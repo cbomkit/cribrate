@@ -130,10 +130,31 @@ func CoversNamespace(requested Namespace, available []Namespace, separator strin
 	return false
 }
 
+// CoversPackage checks both the breadth of inspection and, for C headers, the
+// presence of the requested file. Recursive inventories list their files too.
+func (inventory Inventory) CoversPackage(scope Namespace) bool {
+	if inventory.Language == "cpp" {
+		return slices.Contains(inventory.Namespaces, Namespace{Name: scope.Name, Recursive: scope.Recursive})
+	}
+	return CoversNamespace(scope, inventory.Namespaces, inventory.NamespaceSeparator)
+}
+
+// InProfile checks member-level scope for modules spanning multiple headers.
+// Other ecosystems select by owner in classifyType.
+func (member Member) InProfile(profile Profile) bool {
+	for _, header := range member.Headers {
+		matches := func(scope Namespace) bool { return MatchesNamespace(header, scope, "/") }
+		if slices.ContainsFunc(profile.Packages, matches) && !slices.ContainsFunc(profile.ExcludedPackages, matches) {
+			return true
+		}
+	}
+	return len(member.Headers) == 0
+}
+
 func classifyType(descriptor Type, profile Profile, inventory Inventory, callable bool) (ScopeDecision, []string) {
 	// Apply package scope and reviewed exclusions before inferring crypto families.
 	decision := ScopeDecision{Name: descriptor.Name, Status: "outside", Reason: "Outside the configured package paths"}
-	inside := false
+	inside := inventory.Language == "cpp" && descriptor.Module && callable
 	for _, scope := range profile.Packages {
 		inside = inside || MatchesNamespace(descriptor.Namespace, scope, inventory.NamespaceSeparator)
 	}
@@ -263,7 +284,9 @@ func MeasureAlgorithms(inventory Inventory, members []MatchedMember, profile Pro
 	// Index matched signatures to retain all eligible creation overloads as evidence.
 	byOwner := map[string][]MatchedMember{}
 	for _, member := range members {
-		byOwner[member.Owner] = append(byOwner[member.Owner], member)
+		if member.InProfile(profile) {
+			byOwner[member.Owner] = append(byOwner[member.Owner], member)
+		}
 	}
 	result := Algorithms{Profile: profile, Types: []Algorithm{}, Selection: []ScopeDecision{}, ByFamily: map[string]AlgorithmSummary{}, ByPackage: map[string]AlgorithmSummary{}}
 	for _, descriptor := range inventory.Types {
@@ -378,7 +401,13 @@ func BuildReport(inventory Inventory, selection Selection, profile Profile, meta
 	}
 	byPackage, byKind := map[string][]MatchedMember{}, map[string][]MatchedMember{"constructor": {}, "method": {}}
 	for _, member := range members {
-		byPackage[namespaces[member.Owner]] = append(byPackage[namespaces[member.Owner]], member)
+		packages := member.Headers
+		if len(packages) == 0 {
+			packages = []string{namespaces[member.Owner]}
+		}
+		for _, name := range packages {
+			byPackage[name] = append(byPackage[name], member)
+		}
 		byKind[member.Kind] = append(byKind[member.Kind], member)
 	}
 	for namespace, values := range byPackage {
@@ -411,6 +440,8 @@ func BuildReport(inventory Inventory, selection Selection, profile Profile, meta
 
 func scopeDescription(language string) string {
 	switch language {
+	case "cpp":
+		return "Exported libcrypto functions declared in public OpenSSL headers and function-like aliases of those exports"
 	case "python":
 		return "Public classes and module functions from source and stub files, including inherited methods. Properties, private names, and dunder methods other than constructors omitted"
 	case "go":
@@ -430,6 +461,11 @@ func limitations(language string) []string {
 		"Rules are selected by their rule-set @LibraryVersions tags, as the engine does for sonar.cryptoScanner.libraries. Other platforms' rule sets apply to every release.",
 	}
 	switch language {
+	case "cpp":
+		return append(common,
+			"Only global functions are matched, by name and arity. Typed or named arguments require review.",
+			"Headers describe the release across build configurations. Platform and feature conditions are recorded, not evaluated.",
+			"Callable macros match by their own names and arities, without expanding calls in application code.")
 	case "python":
 		return append(common,
 			"Python types come from annotations in source and stub files without importing the package. Unannotated parameters accept any value.",

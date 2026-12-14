@@ -81,6 +81,8 @@
     "ruleSets"
   ],
   "additionalProperties": false,
+  "if": {"properties": {"language": {"const": "cpp"}}},
+  "else": {"properties": {"rules": {"items": {"properties": {"owners": {"minItems": 1}}}}}},
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cbomkit:cribrate:rule-manifest:1",
   "title": "cribrate rule manifest",
@@ -135,8 +137,7 @@
           "items": {
             "type": "string",
             "minLength": 1
-          },
-          "minItems": 1
+          }
         },
         "names": {
           "type": "array",

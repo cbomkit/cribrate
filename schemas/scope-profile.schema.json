@@ -25,6 +25,7 @@
         "java",
         "python",
         "go",
+        "cpp",
         "csharp"
       ],
       "description": "Overrides the manifest library's inventory adapter"
@@ -39,6 +40,7 @@
             "jdk",
             "pypi",
             "go",
+            "openssl",
             "nuget"
           ]
         },
@@ -71,6 +73,10 @@
       ],
       "additionalProperties": false,
       "allOf": [
+        {
+          "if": {"properties": {"ecosystem": {"const": "openssl"}}},
+          "then": {"properties": {"coordinates": {"const": "openssl/openssl"}}}
+        },
         {
           "if": {
             "properties": {

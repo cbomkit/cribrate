@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "language": "cpp",
+  "detector": {"name": "fixture", "revision": "fixture", "dirty": false, "ruleSet": "cpp"},
+  "roots": ["fetch"],
+  "ruleSets": [
+    {"id": "OpenSslEvpDigest", "versions": {"library": "openssl", "platform": false, "since": "3.0", "until": null, "note": "EVP_MD_fetch was added"}}
+  ],
+  "rules": [
+    {
+      "id": "fetch",
+      "owners": ["<global>"],
+      "names": ["EVP_MD_fetch"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []}
+      ],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "OpenSslEvpDigest"
+    }
+  ]
+}

@@ -61,7 +61,7 @@ func Verify(inventory coverage.Inventory, request Request, digest string, identi
 		}
 	}
 	for _, scope := range request.Namespaces {
-		if !coverage.CoversNamespace(scope, inventory.Namespaces, identity.Separator) {
+		if !inventory.CoversPackage(scope) {
 			return fmt.Errorf("inventory lacks a requested package; regenerate it without --inventory")
 		}
 	}

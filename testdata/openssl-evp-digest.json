@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "OpenSSL EVP digest example",
+  "library": "openssl",
+  "language": "cpp",
+  "artifact": {"ecosystem": "openssl", "coordinates": "openssl/openssl"},
+  "reviewedVersions": ["3.6.0"],
+  "typeSelection": "explicit",
+  "packages": [{"name": "include/openssl/evp.h", "recursive": false}],
+  "families": {"MessageDigest": ["libcrypto"]},
+  "explicitTypes": {
+    "libcrypto": {
+      "family": "MessageDigest",
+      "reason": "Example EVP digest selection and one-shot hashing",
+      "methodsOnly": true,
+      "methods": ["EVP_MD_fetch", "EVP_get_digestbyname", "EVP_Q_digest", "EVP_sha256"]
+    }
+  },
+  "factoryMethods": [],
+  "supportingContracts": [],
+  "excludedTypes": {},
+  "notes": []
+}

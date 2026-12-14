@@ -221,7 +221,9 @@ func validateInventory(inventory Inventory) error {
 		if _, ok := inventory.Hierarchy[descriptor.Name]; !ok {
 			return fmt.Errorf("inventory type missing from hierarchy: %s", descriptor.Name)
 		}
-		inside := false
+		// Header-scoped modules use the library name for grouping. Their
+		// individual declarations, rather than the module, must be in scope.
+		inside := inventory.SchemaVersion == 4 && inventory.Language == "cpp" && descriptor.Module && descriptor.Namespace == descriptor.Name
 		for _, scope := range inventory.Namespaces {
 			inside = inside || MatchesNamespace(descriptor.Namespace, scope, inventory.NamespaceSeparator)
 		}
@@ -234,6 +236,11 @@ func validateInventory(inventory Inventory) error {
 	for _, member := range append(slices.Clip(inventory.Members), inventory.DirectMembers...) {
 		if !types[member.Owner] {
 			return fmt.Errorf("inventory member has unknown public owner %s", member.Owner)
+		}
+		for _, header := range member.Headers {
+			if !inventory.CoversPackage(Namespace{Name: header}) {
+				return fmt.Errorf("inventory member %s outside inspected headers: %s", member.Name, header)
+			}
 		}
 		if member.ParameterDetails != nil && len(member.ParameterDetails) != len(member.Parameters) {
 			return fmt.Errorf("inventory member %s has misaligned parameter details", Signature(member))

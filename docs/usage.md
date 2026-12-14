@@ -27,8 +27,9 @@ cribrate measure \
 The adapter downloads the exact release of the profile's `artifact` and caches
 it in `~/.cache/cribrate` (`--cache` changes this). Downloads are verified
 before they are published to the cache. `--artifact` uses a local artifact
-instead: a JAR, wheel, sdist, Python or Go source tree, Go module zip, Go source
-release, GOROOT, `.nupkg`, or JDK home. `--jar` remains an alias for JARs.
+instead: a JAR, wheel, sdist, Python, Go or OpenSSL source tree, Go module zip,
+Go source release, OpenSSL `.tar.gz`, GOROOT, `.nupkg`, or JDK home. `--jar`
+remains an alias for JARs.
 
 The adapter checks that the inspected artifact is the requested release; see
 [version interpretation](adapters.md#version-interpretation). SHA-256
@@ -81,8 +82,9 @@ contract.
 ## What the percentage means
 
 Each selected implementation counts once: a public concrete type, an abstract
-type with explicit static factories, or a Python module or Go package with listed
-functions. It is recognized when at least one of its entry points has a
+type with explicit static factories, or a Python module, Go package or
+[OpenSSL library](profiles.md#openssl-libcrypto) with listed functions.
+It is recognized when at least one of its entry points has a
 compatible rule. Entry points are constructors, configured factories, explicitly
 selected static operations or package functions, and configured builders.
 Overloads and lifecycle calls such as `update` and `reset` do not increase the
@@ -96,7 +98,8 @@ what the detector reports need scenario tests.
 
 Matching follows the detector's semantics for the language: Java hierarchy-aware
 owners, Python qualified names with wildcard and keyword binding, Go package
-names, and C# simple names with argument categories. The report records the
+names, C# simple names with argument categories, and global function names
+and arities for `cpp`. The report records the
 semantics in `metadata.matchingSemantics` and lists language-specific
 limitations. The [adapter contract](adapters.md#matching-semantics-by-language)
 describes each language's semantics.

@@ -49,6 +49,7 @@ internal/
     java/                    JAR and JDK module inspection
     python/                  Static wheel/sdist inspection through an embedded helper
     golang/                  Go source release and module inspection
+    cpp/                     OpenSSL libcrypto export and public header inspection
     csharp/                  NuGet package inspection
       metadata/              ECMA-335 assembly metadata reader
 schemas/                     Embedded JSON Schemas
