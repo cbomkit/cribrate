@@ -114,14 +114,14 @@ func (macros definitions) expand(code string) (string, error) {
 	return "", fmt.Errorf("excessive declaration macro nesting")
 }
 
-// Some libssl macros call libcrypto helpers such as CRYPTO_get_ex_new_index.
-// Those entry points belong to libssl, not the library implementing the helper.
-func sslHeader(header string) bool {
+// A wrapper belongs to its public header, even when it calls a helper in
+// another library (e.g. SSL_get_ex_new_index calls CRYPTO_get_ex_new_index).
+func headerModule(header string) string {
 	switch path.Base(header) {
 	case "ssl.h", "ssl2.h", "ssl3.h", "sslerr.h", "sslerr_legacy.h", "tls1.h", "dtls1.h", "srtp.h", "quic.h":
-		return true
+		return libssl
 	}
-	return false
+	return libcrypto
 }
 
 // Follow calls through other wrappers, including chains defined in different
@@ -144,7 +144,7 @@ func (c *collector) aliases(macros definitions, scopes []coverage.Namespace) err
 			continue
 		}
 		for _, def := range defs {
-			if sslHeader(def.header) || strings.ContainsAny(def.body, ";{}#") {
+			if strings.ContainsAny(def.body, ";{}#") {
 				continue
 			}
 			for _, call := range functionCall.FindAllStringSubmatch(def.body, -1) {

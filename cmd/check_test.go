@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -219,7 +220,7 @@ func TestCheckGatesCoverageAgainstBaseline(t *testing.T) {
 }
 
 func TestCheckOpenSSLEntryPoints(t *testing.T) {
-	o := opensslFixture(t)
+	o := opensslFixture(t, "cpp.json", "openssl-evp-digest.json")
 	f := suiteFixture{root: o.Cache, rules: o.Rules, profiles: o.Profile, cache: o.Cache, baseline: filepath.Join(o.Cache, "baseline.json")}
 	if _, _, err := f.check(t, "--update"); err != nil {
 		t.Fatal(err)
@@ -238,6 +239,38 @@ func TestCheckOpenSSLEntryPoints(t *testing.T) {
 	stdout, _, err = f.check(t)
 	if exitCode(err) != 1 || !strings.Contains(stdout, "lost libcrypto EVP_MD_fetch(") {
 		t.Fatalf("owner-less rule: %v, %s", err, stdout)
+	}
+}
+
+func TestCheckTLSMacroArity(t *testing.T) {
+	o := opensslFixture(t, "cpp-tls.json", "openssl-tls.json")
+	f := suiteFixture{root: o.Cache, rules: o.Rules, profiles: o.Profile, cache: o.Cache, baseline: filepath.Join(o.Cache, "baseline.json")}
+	if _, _, err := f.check(t, "--update"); err != nil {
+		t.Fatal(err)
+	}
+	mutateDocument(t, f.rules, func(d map[string]any) {
+		rules := d["rules"].([]any)
+		index := maps.Clone(rules[2].(map[string]any))
+		arg := index["parameters"].([]any)[0]
+		index["id"], index["names"], index["parameters"] = "index", []string{"SSL_get_ex_new_index"}, []any{arg, arg, arg, arg, arg}
+		d["rules"] = append(rules, index)
+		d["roots"] = append(d["roots"].([]any), "index")
+	})
+	if stdout, _, err := f.check(t, "--update"); err != nil || !strings.Contains(stdout, "improved: 1 gained") {
+		t.Fatalf("public macro arity: %v, %s", err, stdout)
+	}
+	// The helpers take four and six arguments, but the public macros take two
+	// and five. Both must be lost, even with other libssl matches remaining.
+	mutateDocument(t, f.rules, func(d map[string]any) {
+		rules := d["rules"].([]any)
+		arg := rules[2].(map[string]any)["parameters"].([]any)[0]
+		rules[2].(map[string]any)["parameters"] = []any{arg, arg, arg, arg}
+		rules[3].(map[string]any)["parameters"] = []any{arg, arg, arg, arg, arg, arg}
+	})
+	stdout, _, err := f.check(t)
+	if exitCode(err) != 1 || !strings.Contains(stdout, "lost libssl SSL_CTX_set_min_proto_version(*, *)") ||
+		!strings.Contains(stdout, "lost libssl SSL_get_ex_new_index(*, *, *, *, *)") {
+		t.Fatalf("helper arities matched wrappers: %v, %s", err, stdout)
 	}
 }
 

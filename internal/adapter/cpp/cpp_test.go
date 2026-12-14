@@ -19,7 +19,10 @@ import (
 	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
-const evp = "include/openssl/evp.h"
+const (
+	evp = "include/openssl/evp.h"
+	ssl = "include/openssl/ssl.h"
+)
 
 func request() adapter.Request {
 	return adapter.Request{
@@ -31,7 +34,7 @@ func request() adapter.Request {
 func fixture() map[string]string {
 	return map[string]string{
 		versionFile: "MAJOR=3\nMINOR=6\nPATCH=0\nPRE_RELEASE_TAG=\nBUILD_METADATA=\n",
-		exportFile: `EVP_MD_fetch 4715 3_0_0 EXIST::FUNCTION:
+		exportFile(libcrypto): `EVP_MD_fetch 4715 3_0_0 EXIST::FUNCTION:
 EVP_sha256 1 3_0_0 EXIST::FUNCTION:
 EVP_get_digestbyname 2 3_0_0 EXIST::FUNCTION:
 removed 3 3_0_0 NOEXIST::FUNCTION:
@@ -41,6 +44,11 @@ get_cb 6 3_0_0 EXIST::FUNCTION:
 Thing_new 7 3_0_0 EXIST::FUNCTION:
 Thing_free 8 3_0_0 EXIST::FUNCTION:
 private_export 9 3_0_0 EXIST::FUNCTION:
+`,
+		exportFile(libssl): `SSL_new 355 3_0_0 EXIST::FUNCTION:
+SSL_get_peer_certificate 83 3_0_0 NOEXIST::FUNCTION:
+SSL_get_srtp_profiles 81 3_0_0 EXIST::FUNCTION:SRTP
+private_tls 99 3_0_0 EXIST::FUNCTION:
 `,
 		evp: `
 #ifdef __cplusplus
@@ -71,6 +79,7 @@ static inline void helper(void) { EVP_sha256(); }
 		"include/openssl/other.h.in": `
 {- /* template code */ -}
 const EVP_MD *EVP_sha256(void);
+SSL *SSL_new(SSL_CTX *ctx);
 OSSL_DEPRECATEDIN_3_0 int legacy(const char *fmt, void (*cb)(int n, char *s),
                                  unsigned char data[16], ...);
 OSSL_DEPRECATEDIN_3_4_FOR("use EVP_sha256()")
@@ -84,7 +93,13 @@ DEFINE_STACK_OF(Thing)
     extern t *n##_new(void); \
     extern void n##_free(t *value);
 `,
-		"include/openssl/ssl.h.in": "#define SSL_wrapper(a) legacy(a)\n",
+		ssl + ".in": `
+SSL *SSL_new(SSL_CTX *ctx);
+X509 *SSL_get_peer_certificate(const SSL *s);
+#define SSL_wrapper(a) byobj(a)
+#define SSL_new(a) legacy(a)
+`,
+		"include/openssl/srtp.h": "STACK_OF(SRTP_PROTECTION_PROFILE) *SSL_get_srtp_profiles(SSL *ssl);\n",
 	}
 }
 
@@ -132,9 +147,16 @@ func TestPublicHeaderInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if inv.SchemaVersion != 4 || len(inv.Types) != 1 || inv.Types[0].Name != "libcrypto" || !inv.Types[0].Module ||
-		!strings.Contains(log.String(), "1 libcrypto exports without public declarations: private_export") {
+	if inv.SchemaVersion != 4 || inv.Adapter.Version != "2" || len(inv.Types) != 2 ||
+		!slices.Equal(inv.Symbols, []string{"libcrypto", "libssl"}) ||
+		!strings.Contains(log.String(), "1 libcrypto exports without public declarations: private_export") ||
+		!strings.Contains(log.String(), "1 libssl exports without public declarations: private_tls") {
 		t.Fatalf("inventory: %+v, diagnostics: %s", inv.Types, &log)
+	}
+	for i, typ := range inv.Types {
+		if !typ.Module || typ.Name != inv.Symbols[i] || typ.Namespace != typ.Name {
+			t.Fatalf("module: %+v", typ)
+		}
 	}
 	members := map[string]coverage.Member{}
 	var names []string
@@ -142,8 +164,18 @@ func TestPublicHeaderInventory(t *testing.T) {
 		members[m.Name] = m
 		names = append(names, m.Name)
 	}
-	if !slices.Equal(names, []string{"EVP_MD_fetch", "EVP_get_digestbyname", "EVP_get_digestbynid", "EVP_sha256", "Thing_free", "Thing_new", "byobj", "forward", "get_cb", "legacy"}) {
+	if !slices.Equal(names, []string{"EVP_MD_fetch", "EVP_get_digestbyname", "EVP_get_digestbynid", "EVP_sha256", "Thing_free", "Thing_new", "byobj", "forward", "get_cb", "legacy",
+		"SSL_get_srtp_profiles", "SSL_new", "SSL_wrapper"}) {
 		t.Fatalf("unexpected API: %v", names)
+	}
+	if m := members["SSL_new"]; m.Owner != libssl || m.DeclaredBy != libssl || m.Macro || !slices.Equal(m.Headers, []string{"include/openssl/other.h", ssl}) {
+		t.Fatalf("libssl export in two headers: %+v", m)
+	}
+	if m := members["SSL_get_srtp_profiles"]; m.Owner != libssl || !slices.Equal(m.Conditions, []string{"SRTP"}) {
+		t.Fatalf("conditional TLS export: %+v", m)
+	}
+	if m := members["SSL_wrapper"]; m.Owner != libssl || !m.Macro || members["byobj"].Owner != libcrypto {
+		t.Fatalf("cross-library macro chain: %+v", m)
 	}
 	if m := members["EVP_MD_fetch"]; m.ReturnType != "EVP_MD *" || !slices.Equal(m.Parameters, []string{"OSSL_LIB_CTX *", "const char *", "const char *"}) {
 		t.Fatalf("fetch: %+v", m)
@@ -181,9 +213,57 @@ func TestPublicHeaderInventory(t *testing.T) {
 		t.Fatalf("recursive cache accepted a missing header: %v", err)
 	}
 	req.Namespaces[0].Name = evp
+	writeTree(t, req.ArtifactPath, map[string]string{exportFile(libssl): "SSL_new 355 3_0_0 EXIST::FUNCTION:\n"})
+	if _, err := (Adapter{}).Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("changed libssl.num accepted: %v", err)
+	}
+	writeTree(t, req.ArtifactPath, fixture())
 	writeTree(t, req.ArtifactPath, map[string]string{evp: "int changed(void);"})
 	if _, err := (Adapter{}).Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Fatalf("changed tree accepted: %v", err)
+	}
+}
+
+func TestExportListsByHeaderScope(t *testing.T) {
+	files := fixture()
+	delete(files, exportFile(libssl))
+	req := request()
+	req.ArtifactPath = t.TempDir()
+	writeTree(t, req.ArtifactPath, files)
+	for _, scope := range []coverage.Namespace{{Name: ssl}, {Name: headerDir, Recursive: true}} {
+		req.Namespaces = []coverage.Namespace{scope}
+		if _, err := (Adapter{}).Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "util/libssl.num") {
+			t.Fatalf("accepted %s without TLS exports: %v", scope.Name, err)
+		}
+	}
+	req.Namespaces = []coverage.Namespace{{Name: evp}}
+	inv, err := (Adapter{}).Inventory(context.Background(), req)
+	if err != nil || !slices.Equal(inv.Symbols, []string{"libcrypto"}) || len(inv.Members) == 0 {
+		t.Fatalf("libcrypto-only inspection: %v, modules %v", err, inv.Symbols)
+	}
+}
+
+func TestRejectLegacyInventory(t *testing.T) {
+	req := request()
+	req.ArtifactPath = t.TempDir()
+	writeTree(t, req.ArtifactPath, fixture())
+	inv, err := (Adapter{}).Inventory(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// v1 recorded ssl.h in a recursive scan but never inspected libssl.num.
+	inv.Adapter.Version = "1"
+	inv.Types = inv.Types[:1]
+	inv.Members = slices.DeleteFunc(inv.Members, func(m coverage.Member) bool { return m.Owner == libssl })
+	req.InventoryPath = filepath.Join(t.TempDir(), "legacy.json")
+	if err := coverage.WriteJSON(req.InventoryPath, inv); err != nil {
+		t.Fatal(err)
+	}
+	for _, header := range []string{ssl, evp} {
+		req.Namespaces = []coverage.Namespace{{Name: header}}
+		if _, err := (Adapter{}).Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "cpp adapter v2") {
+			t.Fatalf("legacy inventory for %s: %v", header, err)
+		}
 	}
 }
 
@@ -255,8 +335,11 @@ func TestInvalidSources(t *testing.T) {
 		{versionFile, "MAJOR=3\nMINOR=6\nPATCH=1", "differs from"},
 		{versionFile, "MAJOR=3\nMINOR=6\nPATCH=0\nPRE_RELEASE_TAG=dev", "stable OpenSSL"},
 		{versionFile, "", "VERSION.dat"},
-		{exportFile, "", "no live function exports"},
-		{exportFile, "EVP_MD_fetch 3 3_0_0 BAD::FUNCTION:", "malformed export"},
+		{exportFile(libcrypto), "", "no live function exports"},
+		{exportFile(libcrypto), "EVP_MD_fetch 3 3_0_0 BAD::FUNCTION:", "malformed export"},
+		{exportFile(libssl), "SSL_new 355 3_0_0 NOEXIST::FUNCTION:", "empty util/libssl.num"},
+		{exportFile(libssl), "SSL_new 355 3_0_0 BAD::FUNCTION:", "util/libssl.num:1: malformed export"},
+		{exportFile(libssl), "EVP_MD_fetch 1 3_0_0 EXIST::FUNCTION:", "duplicate export EVP_MD_fetch"},
 		{evp, "int EVP_MD_fetch(int, char *;", "unterminated"},
 		{evp, "int EVP_MD_fetch(int,,char *);", "invalid C type"},
 		{evp, "int EVP_MD_fetch(void)", "incomplete declaration"},

@@ -329,11 +329,11 @@ def helper(): pass
 }
 
 // opensslFixture pairs the example inputs with a cached OpenSSL source release.
-func opensslFixture(t *testing.T) app.Options {
+func opensslFixture(t *testing.T, rules, profile string) app.Options {
 	t.Helper()
 	root := t.TempDir()
 	options := app.Options{
-		Cache: root, Version: "3.6.0", Rules: filepath.Join(root, "cpp.json"), Profile: filepath.Join(root, "openssl-evp-digest.json"),
+		Cache: root, Version: "3.6.0", Rules: filepath.Join(root, rules), Profile: filepath.Join(root, profile),
 		Output: filepath.Join(root, "report.json"), SaveInventory: filepath.Join(root, "inventory.json"),
 	}
 	for _, file := range []string{options.Rules, options.Profile} {
@@ -353,6 +353,26 @@ EVP_Q_digest 4716 3_0_0 EXIST::FUNCTION:
 EVP_get_digestbyname 4717 3_0_0 EXIST::FUNCTION:
 EVP_sha256 4718 3_0_0 EXIST::FUNCTION:
 outside 4719 3_0_0 EXIST::FUNCTION:EC
+CRYPTO_get_ex_new_index 2278 3_0_0 EXIST::FUNCTION:
+`,
+		"util/libssl.num": `SSL_CTX_ctrl 223 3_0_0 EXIST::FUNCTION:
+TLS_client_method 304 3_0_0 EXIST::FUNCTION:
+SSL_CTX_new 313 3_0_0 EXIST::FUNCTION:
+SSL_new 355 3_0_0 EXIST::FUNCTION:
+SSL_get_servername 138 3_0_0 EXIST::FUNCTION:
+`,
+		"include/openssl/ssl.h.in": `__owur const SSL_METHOD *TLS_client_method(void);
+__owur SSL_CTX *SSL_CTX_new(const SSL_METHOD *meth);
+SSL *SSL_new(SSL_CTX *ctx);
+long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
+# define SSL_CTX_set_min_proto_version(ctx, version) \
+    SSL_CTX_ctrl(ctx, SSL_CTRL_SET_MIN_PROTO_VERSION, version, NULL)
+#define SSL_get_ex_new_index(l, p, newf, dupf, freef) \
+    CRYPTO_get_ex_new_index(CRYPTO_EX_INDEX_SSL, l, p, newf, dupf, freef)
+`,
+		"include/openssl/tls1.h": "const char *SSL_get_servername(const SSL *s, const int type);",
+		"include/openssl/crypto.h.in": `int CRYPTO_get_ex_new_index(int class_index, long argl, void *argp,
+    CRYPTO_EX_new *new_func, CRYPTO_EX_dup *dup_func, CRYPTO_EX_free *free_func);
 `,
 		"include/openssl/evp.h": `EVP_MD *EVP_MD_fetch(OSSL_LIB_CTX *ctx, const char *algorithm, const char *properties);
 int EVP_Q_digest(OSSL_LIB_CTX *, const char *, const char *, const void *, size_t, unsigned char *, size_t *);
@@ -387,7 +407,7 @@ const EVP_MD *EVP_sha256(void);
 
 func TestOpenSSLMeasureAndReview(t *testing.T) {
 	ctx := context.Background()
-	o := opensslFixture(t)
+	o := opensslFixture(t, "cpp.json", "openssl-evp-digest.json")
 	var stdout bytes.Buffer
 	args := []string{"measure", "--rules", o.Rules, "--profile", o.Profile, "--version", o.Version,
 		"--output", o.Output, "--cache", o.Cache, "--save-inventory", o.SaveInventory}
@@ -424,7 +444,7 @@ func TestOpenSSLMeasureAndReview(t *testing.T) {
 
 func TestOpenSSLHeaderScope(t *testing.T) {
 	ctx := context.Background()
-	o := opensslFixture(t)
+	o := opensslFixture(t, "cpp.json", "openssl-evp-digest.json")
 	mutateDocument(t, o.Profile, func(d map[string]any) {
 		d["inventoryPackages"] = []coverage.Namespace{{Name: "include/openssl", Recursive: true}}
 		d["explicitTypes"].(map[string]any)["libcrypto"].(map[string]any)["methods"] = []string{"EVP_sha256", "EVP_get_digestbynid", "outside"}
@@ -433,7 +453,7 @@ func TestOpenSSLHeaderScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Members) != 6 || report.ByPackage["include/openssl/other.h"]["total"] != 2 ||
+	if report.ByPackage["include/openssl/ssl.h"]["total"] != 6 || report.ByPackage["include/openssl/other.h"]["total"] != 2 ||
 		report.Algorithms.Types[0].TotalEntryPoints != 2 || !slices.Equal(report.Algorithms.Drift.MissingMethods["libcrypto"], []string{"outside"}) {
 		t.Fatalf("broad evidence leaked into scoring or drift: %+v", report.Algorithms)
 	}
@@ -454,6 +474,67 @@ func TestOpenSSLHeaderScope(t *testing.T) {
 	})
 	if _, err := app.Review(ctx, o, io.Discard); err == nil || !strings.Contains(err.Error(), "does not cover profile package") {
 		t.Fatalf("missing header accepted: %v", err)
+	}
+}
+
+func TestOpenSSLModuleScope(t *testing.T) {
+	ctx := context.Background()
+	o := opensslFixture(t, "cpp-tls.json", "openssl-tls.json")
+	// List both wrappers under the wrong module too. Their presence in the
+	// selected headers must not satisfy a libcrypto profile decision.
+	mutateDocument(t, o.Profile, func(d map[string]any) {
+		d["packages"] = []coverage.Namespace{{Name: "include/openssl", Recursive: true}}
+		d["explicitTypes"].(map[string]any)["libcrypto"] = map[string]any{
+			"family": "Digest", "reason": "Owner check", "methodsOnly": true,
+			"methods": []string{"EVP_MD_fetch", "SSL_CTX_set_min_proto_version", "SSL_get_ex_new_index"},
+		}
+	})
+	both, err := app.Measure(ctx, o, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := both.Algorithms.Types
+	if len(types) != 2 || types[0].Name != "libcrypto" || types[0].TotalEntryPoints != 1 || types[0].MatchedEntryPoints != 0 ||
+		types[1].Name != "libssl" || types[1].TotalEntryPoints != 5 || types[1].MatchedEntryPoints != 4 ||
+		!slices.Equal(both.Algorithms.Drift.MissingMethods["libcrypto"], []string{"SSL_CTX_set_min_proto_version", "SSL_get_ex_new_index"}) {
+		t.Fatalf("entry points crossed modules: %+v", both.Algorithms)
+	}
+	o.Inventory, o.SaveInventory = o.SaveInventory, ""
+	for _, tc := range []struct {
+		rules, profile, owner string
+		total, matched        int
+	}{
+		{"cpp-tls.json", "openssl-tls.json", "libssl", 5, 4},
+		{"cpp.json", "openssl-evp-digest.json", "libcrypto", 4, 1},
+	} {
+		narrow := o
+		narrow.Rules = filepath.Join("..", "testdata", tc.rules)
+		narrow.Profile = filepath.Join("..", "testdata", tc.profile)
+		if err := Execute(ctx, reviewArgs(narrow, "--strict"), io.Discard, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		report, err := app.Measure(ctx, narrow, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := report.Algorithms.Types
+		if len(report.Members) != len(both.Members) || len(got) != 1 || got[0].Name != tc.owner ||
+			got[0].TotalEntryPoints != tc.total || got[0].MatchedEntryPoints != tc.matched {
+			t.Fatalf("replayed %s: %+v", tc.owner, got)
+		}
+	}
+
+	// A TLS function in tls1.h stays in scope when ssl.h is excluded. Its
+	// module can't borrow the helper from crypto.h to satisfy the missing macro.
+	mutateDocument(t, o.Profile, func(d map[string]any) {
+		d["excludedPackages"] = []coverage.Namespace{{Name: "include/openssl/ssl.h", Reason: "Only extensions"}}
+		types := d["explicitTypes"].(map[string]any)
+		types["libssl"].(map[string]any)["methods"] = []string{"SSL_get_servername", "SSL_get_ex_new_index", "CRYPTO_get_ex_new_index"}
+		types["libcrypto"].(map[string]any)["methods"] = []string{"CRYPTO_get_ex_new_index"}
+	})
+	review, err := app.Review(ctx, o, io.Discard)
+	if err != nil || review.Drift.Count != 2 || !slices.Equal(review.Drift.MissingMethods["libssl"], []string{"SSL_get_ex_new_index", "CRYPTO_get_ex_new_index"}) {
+		t.Fatalf("TLS exclusions: %+v, %v", review.Drift, err)
 	}
 }
 

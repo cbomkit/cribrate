@@ -57,7 +57,7 @@ Python artifacts needs a runtime; measuring a saved inventory needs none:
 | Python | Python 3.9+ (`python3`, or set `CRIBRATE_PYTHON`) |
 | Go | Nothing |
 | C# | Nothing |
-| C/C++ (`cpp`, OpenSSL 3.x libcrypto) | Nothing |
+| C/C++ (`cpp`, OpenSSL 3.x libcrypto and libssl) | Nothing |
 
 ## Quick start
 
@@ -154,14 +154,17 @@ cribrate downloads the artifact the profile names and caches it in
 the inspected API, so you can measure later rule exports without inspecting the
 release again.
 
-For an [OpenSSL EVP example](docs/profiles.md#openssl-libcrypto), run from this checkout:
+Try the [EVP](docs/profiles.md#openssl-libcrypto) and
+[TLS](docs/profiles.md#openssl-libssl) examples from this checkout:
 
 ```sh
-cribrate measure --rules testdata/cpp.json --profile testdata/openssl-evp-digest.json --version 3.6.0 --output report.json
+cribrate measure --rules testdata/cpp.json --profile testdata/openssl-evp-digest.json --version 3.6.0 --output evp.json
+cribrate measure --rules testdata/cpp-tls.json --profile testdata/openssl-tls.json --version 3.6.0 --output tls.json
 ```
 
-The fixture rule recognizes `EVP_MD_fetch`. The other three selected functions
-appear under `gaps.partial` because they belong to the same `libcrypto` module.
+The EVP fixture recognizes `EVP_MD_fetch` and leaves three partial gaps in
+`libcrypto`. The TLS fixture recognizes four of five `libssl` entry points,
+leaving `SSL_get_ex_new_index` in `gaps.partial`.
 
 ### Gate coverage in CI
 

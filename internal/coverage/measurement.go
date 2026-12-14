@@ -441,7 +441,7 @@ func BuildReport(inventory Inventory, selection Selection, profile Profile, meta
 func scopeDescription(language string) string {
 	switch language {
 	case "cpp":
-		return "Exported libcrypto functions declared in public OpenSSL headers and function-like aliases of those exports"
+		return "Exported libcrypto and libssl functions declared in public OpenSSL headers and function-like aliases of those exports"
 	case "python":
 		return "Public classes and module functions from source and stub files, including inherited methods. Properties, private names, and dunder methods other than constructors omitted"
 	case "go":

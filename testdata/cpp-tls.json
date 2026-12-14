@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "language": "cpp",
+  "detector": {"name": "fixture", "revision": "fixture", "dirty": false, "ruleSet": "cpp"},
+  "roots": ["client-method", "create", "minimum-version"],
+  "ruleSets": [
+    {"id": "OpenSslTLS", "versions": {"library": "openssl", "platform": false, "since": "3.0", "until": null, "note": "TLS example for OpenSSL 3.x"}}
+  ],
+  "rules": [
+    {
+      "id": "client-method",
+      "owners": ["<global>"],
+      "names": ["TLS_client_method"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "OpenSslTLS"
+    },
+    {
+      "id": "create",
+      "owners": ["<global>"],
+      "names": ["SSL_CTX_new", "SSL_new"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [{"type": "*", "exact": false, "children": []}],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "OpenSslTLS"
+    },
+    {
+      "id": "minimum-version",
+      "owners": ["<global>"],
+      "names": ["SSL_CTX_set_min_proto_version"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []}
+      ],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "OpenSslTLS"
+    }
+  ]
+}
