@@ -15,12 +15,15 @@ import (
 
 const (
 	versionFile = "VERSION.dat"
-	exportFile  = "util/libcrypto.num"
 	headerDir   = "include/openssl"
+	libcrypto   = "libcrypto"
+	libssl      = "libssl"
 )
 
+func exportFile(owner string) string { return "util/" + owner + ".num" }
+
 func wanted(name string) bool {
-	return name == versionFile || name == exportFile ||
+	return name == versionFile || name == exportFile(libcrypto) || name == exportFile(libssl) ||
 		path.Dir(name) == headerDir && (strings.HasSuffix(name, ".h") || strings.HasSuffix(name, ".h.in"))
 }
 

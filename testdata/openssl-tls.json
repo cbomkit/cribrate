@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "OpenSSL TLS example",
+  "library": "openssl",
+  "language": "cpp",
+  "artifact": {"ecosystem": "openssl", "coordinates": "openssl/openssl"},
+  "reviewedVersions": ["3.6.0"],
+  "typeSelection": "explicit",
+  "packages": [{"name": "include/openssl/ssl.h", "recursive": false}],
+  "families": {"TLS": ["libssl"]},
+  "explicitTypes": {
+    "libssl": {
+      "family": "TLS",
+      "reason": "TLS client setup and callable wrappers in ssl.h",
+      "methodsOnly": true,
+      "methods": ["TLS_client_method", "SSL_CTX_new", "SSL_new", "SSL_CTX_set_min_proto_version", "SSL_get_ex_new_index"]
+    }
+  },
+  "factoryMethods": [],
+  "supportingContracts": [],
+  "excludedTypes": {},
+  "notes": []
+}

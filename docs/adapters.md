@@ -12,7 +12,7 @@ adapter that translates native names into the vocabulary used by the language's
 | `python` | Python | PyPI wheels and sdists, local archives or source trees | Embedded `inventory.py`, Python 3.9+, never imports the package |
 | `go` | Go | go.dev source releases (`std`), proxy.golang.org module zips, local trees | `go/parser` in the CLI, no toolchain needed |
 | `csharp` | C# | NuGet packages, including `Microsoft.NETCore.App.Ref` | ECMA-335 metadata reader in the CLI, no .NET SDK needed |
-| `cpp` | C/C++ global calls | OpenSSL 3.x releases, local tarballs or source trees | libcrypto export list and public headers, no C toolchain needed |
+| `cpp` | C/C++ global calls | OpenSSL 3.x releases, local tarballs or source trees | libcrypto and libssl export lists and public headers, no C toolchain needed |
 
 ## Request and result
 
@@ -80,28 +80,30 @@ review. An unrestricted `any` rule still matches.
 ### OpenSSL public declarations
 
 The `cpp` adapter intersects live `FUNCTION` records in `util/libcrypto.num`
-with declarations in `include/openssl/*.h` and `*.h.in`. It reads prototypes
-and expands OpenSSL declaration macros such as `DECLARE_ASN1_FUNCTIONS` and
+and `util/libssl.num` with declarations in `include/openssl/*.h` and `*.h.in`.
+The export list determines which module owns each function. The adapter reads
+prototypes and expands declaration macros such as `DECLARE_ASN1_FUNCTIONS` and
 `DECLARE_PEM_rw` from the headers, without running a compiler, Perl, or the
 release's build scripts. `NOEXIST` and variable records supply no function
 signatures. A full recursive inspection lists exports without public
 declarations on stderr. Malformed exports and conflicting signatures fail
 inspection. The release surface spans build configurations.
 
-Inventory v4 groups the functions under a module named `libcrypto` with the
-same grouping namespace. `namespaces` lists inspected public headers, plus the
+Inventory v4 groups functions under `libcrypto` and `libssl`. Each module's
+namespace is its name. `namespaces` lists inspected public headers, plus the
 recursive scope when requested. Each static `function` has `headers` listing
-its declaring paths. Raw `byPackage` groups functions by header; the algorithm
-group remains `libcrypto`. `conditions` stores feature and deprecation tokens
+its declaring paths. Raw `byPackage` groups functions by header, while
+`algorithms.byPackage` groups scores by module. `conditions` stores feature and deprecation tokens
 such as `EC` and `DEPRECATEDIN_3_0`; `platforms` stores restrictions such as
 `!VMS`. Both are omitted when empty. Types retain C spelling without parameter
 names. `void` denotes an empty parameter list and `...` sets `variadic`.
 
-Function-like aliases that call a live libcrypto export directly or through
-another wrapper have `macro: true`, their own name and arity, and `*` for
-unknown parameter and return types. A real export takes precedence. Object-like
-aliases, declaration generators, and wrappers in SSL/TLS-specific headers do
-not add entry points. See [profile selection](profiles.md#openssl-libcrypto).
+Function-like aliases that call a live export directly or through another
+wrapper have `macro: true`, their own name and arity, and `*` for unknown
+parameter and return types. Wrappers declared in SSL/TLS headers belong to
+`libssl` even if they call `libcrypto` helpers. A real export takes precedence. Object-like
+aliases and declaration generators do not add entry points.
+See the [TLS profile example](profiles.md#openssl-libssl).
 
 ## Normalization rules
 
@@ -186,9 +188,13 @@ For `openssl`, the adapter downloads `openssl-<version>.tar.gz` and its
 `.sha256` from the `openssl-<version>` GitHub release of `openssl/openssl`.
 It verifies the archive before caching and rechecks the digest on cache hits.
 A local `--artifact` works offline: a tarball is checked against an adjacent
-`.sha256` when present, and a tree is identified by its `VERSION.dat`, export
-list and public header sources. Reuse an inventory with the original tarball
-or tree via `--inventory` and `--artifact`.
+`.sha256` when present, and a tree digest covers `VERSION.dat`, both export
+lists when present, and public header sources. `util/libcrypto.num` is always
+required, including for TLS wrappers. TLS headers and recursive inspection
+also require `util/libssl.num`. Reuse an inventory with the original tarball
+or tree via `--inventory` and `--artifact`. The `cpp` adapter is now v2.
+Regenerate v1 adapter inventories with `--save-inventory` and no `--inventory`:
+they could list `ssl.h` without having inspected libssl.
 
 For a PyPI release, cribrate skips yanked files and prefers Python 3 wheels:
 universal first, then `abi3`, then other platform wheels. Static inspection

@@ -20,7 +20,7 @@ type Adapter struct {
 }
 
 var identity = adapter.Identity{
-	Language: "cpp", Adapter: "cpp", Version: "1", Separator: "/",
+	Language: "cpp", Adapter: "cpp", Version: "2", Separator: "/",
 	SameRelease: func(requested, actual string) bool { return requested == actual },
 }
 

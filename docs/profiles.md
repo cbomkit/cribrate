@@ -16,7 +16,8 @@ must match the selected JDK, so a check can measure several releases. The
 [adapter contract](adapters.md#profile-declared-artifacts) describes the
 `artifact` fields.
 
-For OpenSSL's C functions, see [OpenSSL libcrypto](#openssl-libcrypto).
+For OpenSSL's C functions, see [libcrypto](#openssl-libcrypto) and
+[libssl](#openssl-libssl).
 Native calls through a managed API, such as Windows SSPI through C# P/Invoke,
 may still need a hand-written [API inventory](adapters.md#request-and-result)
 supplied through `--inventory` and `--artifact`.
@@ -81,6 +82,33 @@ The example reports **100% recognized, 0% complete**: the single `libcrypto`
 module has a match for `EVP_MD_fetch`, and `EVP_get_digestbyname`, `EVP_Q_digest`
 and `EVP_sha256` are partial gaps. `check` tracks each entry point separately,
 so adding another match is a gain even when the headline percentage stays flat.
+
+## OpenSSL libssl
+
+Use the same `openssl` library, artifact and `cpp` language as for libcrypto.
+Select `include/openssl/ssl.h` for `ssl.h.in` and list the TLS entry points
+under `explicitTypes.libssl.methods`. The [TLS profile](../testdata/openssl-tls.json)
+and [fixture rules](../testdata/cpp-tls.json) exercise three functions and
+two callable macros:
+
+```sh
+cribrate measure --rules testdata/cpp-tls.json --profile testdata/openssl-tls.json \
+  --version 3.6.0 --output tls.json
+jq '.algorithms.types[].entryPoints[] | {signature, status}' tls.json
+```
+
+The fixture matches `TLS_client_method()`, `SSL_CTX_new`, `SSL_new`, and the
+two-argument `SSL_CTX_set_min_proto_version` macro. The five-argument
+`SSL_get_ex_new_index` macro is a partial gap in `libssl`, even though it calls
+`CRYPTO_get_ex_new_index` in `libcrypto`.
+
+A profile can select both modules. Each gets one vote, and `check` tracks its
+entry points separately. List each method under its own module: `cpp` rejects
+nonempty `creationTypes`. To save an inventory for both examples, set
+`"inventoryPackages": [{"name": "include/openssl", "recursive": true}]` in a
+copy of either profile and run `measure` with `--save-inventory`. Reuse it with
+either original profile, `--inventory` and the same `--artifact`. The selected
+and excluded headers still determine which methods count for each module.
 
 ## Profile versions
 

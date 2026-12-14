@@ -58,7 +58,7 @@ must be unique.
 
 For `cpp`, `owners: ["<global>"]` denotes a free function called by its
 unqualified name or with `::`. The function name in `names` is unqualified.
-`libcrypto` is an inventory grouping, not a rule owner. Only `cpp` permits
+`libcrypto` and `libssl` are inventory groupings, not rule owners. Only `cpp` permits
 `owners: []`; it represents an unsupported member or namespace-qualified call
 and matches nothing. `*` still matches any supported owner or name.
 Use `type: "*"` for every ordered parameter, as in the

@@ -429,6 +429,16 @@
     "notes"
   ],
   "additionalProperties": false,
+  "if": {"properties": {"language": {"const": "cpp"}}},
+  "then": {
+    "properties": {
+      "explicitTypes": {
+        "additionalProperties": {
+          "properties": {"creationTypes": {"maxItems": 0}}
+        }
+      }
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cbomkit:cribrate:scope-profile:1",
   "title": "cribrate library scope profile",

@@ -70,6 +70,10 @@ inventory can be measured against a new rule manifest without running
 inspection again. JDK inventories are bound to the runtime's release file
 instead of an archive.
 
+OpenSSL `cpp` adapter v2 adds [libssl](profiles.md#openssl-libssl) to inventory
+schema v4. Regenerate inventories from adapter v1, including libcrypto-only
+inventories, with `--save-inventory` and no `--inventory`.
+
 Python adapter v4 records the underlying types of `Literal` values in the
 v3 inventory format. Regenerate older Python inventories by running `measure`
 with `--save-inventory` and omitting `--inventory`. Entry-point labels include

@@ -170,6 +170,15 @@ func TestTagSelection(t *testing.T) {
 	}
 }
 
+func TestCPPProfileRejectsCreationTypes(t *testing.T) {
+	profile := fixtureDocument(t, "openssl-tls")
+	ssl := profile["explicitTypes"].(map[string]any)["libssl"].(map[string]any)
+	ssl["creationTypes"] = []string{"libcrypto"}
+	if err := validateFixture(profile, "scope-profile"); err == nil || !strings.Contains(err.Error(), "creationTypes") {
+		t.Fatalf("libssl cannot count libcrypto entry points: %v", err)
+	}
+}
+
 func TestProfileLibraryRequiresTag(t *testing.T) {
 	manifest := taggedFixture()
 	profile := Profile{Library: "example", Artifact: &Artifact{Ecosystem: "maven", Coordinates: "com.example:crypto"}}
