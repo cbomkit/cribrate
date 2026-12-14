@@ -51,7 +51,7 @@ func slicesContains(values []string, value string) bool {
 // selects mirrors the engine's LibrarySelection for one release of one library or
 // platform: a set of the selected id runs within its range; another platform's set
 // runs, as the selection does not name its platform; another library's set does not.
-func selects(tag LibraryTag, library, version string) (bool, error) {
+func (o versionOrder) selects(tag LibraryTag, library, version string) (bool, error) {
 	if *tag.Library != library {
 		return tag.Platform, nil
 	}
@@ -62,13 +62,14 @@ func selects(tag LibraryTag, library, version string) (bool, error) {
 	if tag.Until != nil {
 		bounds.Until = *tag.Until
 	}
-	return bounds.Includes(version)
+	return o.includes(bounds, version)
 }
 
 // SelectRules keeps the rules a scan runs for one library release. Like the engine, it
 // filters the module roots and every rule followed from a selected rule, so a rule
 // reachable only through deselected rules is never reached.
 func SelectRules(manifest Manifest, library, version string) (Selection, error) {
+	order := orderFor(manifest.Language, library)
 	tags := Tags(manifest)
 	byID := map[string]Rule{}
 	for _, rule := range manifest.Rules {
@@ -91,7 +92,7 @@ func SelectRules(manifest Manifest, library, version string) (Selection, error) 
 		if !ok {
 			return false, fmt.Errorf("rule set %s has no library", *rule.DeclaringRuleSet)
 		}
-		result, err := selects(tag, library, version)
+		result, err := order.selects(tag, library, version)
 		if err != nil {
 			return false, fmt.Errorf("rule set %s: %w", *rule.DeclaringRuleSet, err)
 		}

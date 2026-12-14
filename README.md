@@ -57,7 +57,7 @@ Python artifacts needs a runtime; measuring a saved inventory needs none:
 | Python | Python 3.9+ (`python3`, or set `CRIBRATE_PYTHON`) |
 | Go | Nothing |
 | C# | Nothing |
-| C/C++ (`cpp`, OpenSSL 3.x libcrypto and libssl) | Nothing |
+| C/C++ (`cpp`, OpenSSL 1.1 and 3.x libcrypto and libssl) | Nothing |
 
 ## Quick start
 
@@ -165,6 +165,9 @@ cribrate measure --rules testdata/cpp-tls.json --profile testdata/openssl-tls.js
 The EVP fixture recognizes `EVP_MD_fetch` and leaves three partial gaps in
 `libcrypto`. The TLS fixture recognizes four of five `libssl` entry points,
 leaving `SSL_get_ex_new_index` in `gaps.partial`.
+
+The [version-bounded EVP example](docs/profiles.md#openssl-release-boundaries)
+checks which rules and entry points apply across OpenSSL 1.1.0, 1.1.1 and 3.0.0.
 
 ### Gate coverage in CI
 

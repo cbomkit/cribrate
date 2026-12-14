@@ -27,7 +27,7 @@ type collector struct {
 
 // Each ordinal can have different names on different platforms. The name,
 // rather than the ordinal, is the identity visible to callers.
-var exportLine = regexp.MustCompile(`^([A-Za-z_]\w*)\s+\d+\s+\d+(?:_\d+)*\s+(EXIST|NOEXIST):([!\w,]*):(FUNCTION|VARIABLE):([!\w,]*)$`)
+var exportLine = regexp.MustCompile(`^([A-Za-z_]\w*)\s+\d+\s+(?:\d+(?:_\d+)*|1_1_[01][a-z])\s+(EXIST|NOEXIST):([!\w,]*):(FUNCTION|VARIABLE):([!\w,]*)$`)
 
 func (c *collector) readExports(owner, data string) error {
 	filename := exportFile(owner)
@@ -112,18 +112,16 @@ func (c *collector) reportMissing(log io.Writer) {
 }
 
 func inspect(ctx context.Context, files map[string]string, req adapter.Request) (coverage.Inventory, error) {
-	version, err := releaseOf(files[versionFile])
+	version, err := sourceRelease(files, req.Version)
 	if err != nil {
 		return coverage.Inventory{}, err
-	}
-	if version != req.Version {
-		return coverage.Inventory{}, fmt.Errorf("OpenSSL %s version %q differs from the requested version %q", versionFile, version, req.Version)
 	}
 	c := collector{exports: map[string]export{}, members: map[string]map[string]coverage.Member{}}
 	if err := c.readExports(libcrypto, files[exportFile(libcrypto)]); err != nil {
 		return coverage.Inventory{}, err
 	}
-	headers, macros := readHeaders(files)
+	legacy := stable11.MatchString(version)
+	headers, macros := readHeaders(files, legacy)
 	scopes := []coverage.Namespace{}
 	all := false
 	for _, scope := range req.Namespaces {
@@ -158,7 +156,7 @@ func inspect(ctx context.Context, files map[string]string, req adapter.Request) 
 			continue
 		}
 		scopes = append(scopes, coverage.Namespace{Name: header})
-		code, err := macros.expand(headers[header])
+		code, err := macros.expand(headers[header], legacy)
 		if err != nil {
 			return coverage.Inventory{}, fmt.Errorf("%s: %w", header, err)
 		}

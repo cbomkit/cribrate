@@ -200,7 +200,7 @@ func validateManifest(manifest Manifest) error {
 		if set.Versions.Until != nil {
 			bounds.Until = *set.Versions.Until
 		}
-		if err := bounds.validate("rule set " + set.ID); err != nil {
+		if err := orderFor(manifest.Language, library).validate(bounds, "rule set "+set.ID); err != nil {
 			return err
 		}
 	}

@@ -53,7 +53,7 @@ example.
 
 ## OpenSSL libcrypto
 
-The `cpp` adapter measures global C calls against stable OpenSSL 3.x releases.
+The `cpp` adapter measures global C calls against stable OpenSSL 1.1 and 3.x releases.
 The [example profile](../testdata/openssl-evp-digest.json) and
 [fixture manifest](../testdata/cpp.json) can be run from a cribrate checkout:
 
@@ -82,6 +82,35 @@ The example reports **100% recognized, 0% complete**: the single `libcrypto`
 module has a match for `EVP_MD_fetch`, and `EVP_get_digestbyname`, `EVP_Q_digest`
 and `EVP_sha256` are partial gaps. `check` tracks each entry point separately,
 so adding another match is a gain even when the headline percentage stays flat.
+
+### OpenSSL release boundaries
+
+The [versioned EVP profile](../testdata/openssl-evp-versions.json) and
+[fixture rules](../testdata/cpp-evp-versions.json) use the same release
+boundaries for the public API and the detector's rule sets. To measure all
+five reviewed releases and save a report for each:
+
+```sh
+cribrate check --rules testdata/cpp-evp-versions.json \
+  --profiles testdata/openssl-evp-versions.json --baseline evp-baseline.json \
+  --reports evp-reports --update
+```
+
+| OpenSSL | In-scope methods | Rules selected / dropped |
+| --- | --- | --- |
+| 1.1.0, 1.1.0l | `EVP_sha256`, `EVP_get_digestbyname` | 2 / 3 |
+| 1.1.1, 1.1.1w | Both above plus `EVP_sha3_256` | 3 / 2 |
+| 3.0.0 | All three plus `EVP_MD_fetch`, `EVP_Q_digest` | 5 / 0 |
+
+For example, `{"name": "EVP_sha3_256", "since": "1.1.1"}` keeps SHA-3 out
+of the score and drift report on 1.1.0l. Moving the `Since111` rule set's
+lower bound to `3.0` and rerunning `check` without `--update` loses that entry
+point on 1.1.1 and 1.1.1w. A 3.x-only comparison would miss the regression.
+
+For `cpp` with library `openssl`, a letter is a patch after the base release:
+`1.1.0 < 1.1.0l < 1.1.1 < 1.1.1a < 1.1.1w < 3.0.0`. This order applies to
+rule and profile bounds, review and baselines. Reviewing a base release does
+not mark its patches as reviewed.
 
 ## OpenSSL libssl
 

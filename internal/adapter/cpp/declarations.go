@@ -76,7 +76,8 @@ func (c *collector) prototype(header, declaration string, terminated bool) error
 		// arguments to get_cb. The second belongs to the returned callback.
 		if strings.HasSuffix(prefix, "(*") && strings.HasPrefix(suffix, ")") {
 			prefix += suffix
-		} else if suffix != "" && !strings.HasPrefix(suffix, "ossl_bio__attr__") && !strings.HasPrefix(suffix, "__attribute__") {
+		} else if suffix != "" && !strings.HasPrefix(suffix, "ossl_bio__attr__") &&
+			!strings.HasPrefix(suffix, "__bio_h__attr__") && !strings.HasPrefix(suffix, "__attribute__") {
 			return fmt.Errorf("unexpected declaration suffix for %s: %s", name, suffix)
 		}
 		result, err := declaredType(prefix, false)

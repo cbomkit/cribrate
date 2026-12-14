@@ -10,14 +10,17 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
 const (
-	versionFile = "VERSION.dat"
-	headerDir   = "include/openssl"
-	libcrypto   = "libcrypto"
-	libssl      = "libssl"
+	versionFile   = "VERSION.dat"
+	headerDir     = "include/openssl"
+	versionHeader = headerDir + "/opensslv.h"
+	libcrypto     = "libcrypto"
+	libssl        = "libssl"
 )
 
 func exportFile(owner string) string { return "util/" + owner + ".num" }
@@ -144,6 +147,24 @@ func readSource(ctx context.Context, source string) (map[string]string, error) {
 	}
 }
 
+func sourceRelease(files map[string]string, requested string) (string, error) {
+	file, parse := versionFile, releaseOf
+	if stable11.MatchString(requested) {
+		if _, exists := files[versionFile]; exists {
+			return "", fmt.Errorf("unexpected %s in OpenSSL %s source", versionFile, requested)
+		}
+		file, parse = versionHeader, legacyReleaseOf
+	}
+	version, err := parse(files[file])
+	if err != nil {
+		return "", err
+	}
+	if version != requested {
+		return "", fmt.Errorf("OpenSSL %s version %q differs from the requested version %q", file, version, requested)
+	}
+	return version, nil
+}
+
 func releaseOf(data string) (string, error) {
 	values := map[string]string{}
 	for _, line := range strings.Split(data, "\n") {
@@ -157,8 +178,55 @@ func releaseOf(data string) (string, error) {
 		values[key] = strings.Trim(strings.TrimSpace(value), `"'`)
 	}
 	version := values["MAJOR"] + "." + values["MINOR"] + "." + values["PATCH"]
-	if !stableRelease.MatchString(version) || values["PRE_RELEASE_TAG"] != "" || values["BUILD_METADATA"] != "" {
+	if !stable3.MatchString(version) || values["PRE_RELEASE_TAG"] != "" || values["BUILD_METADATA"] != "" {
 		return "", fmt.Errorf("missing or invalid %s: expected a stable OpenSSL 3.x release", versionFile)
+	}
+	return version, nil
+}
+
+var (
+	versionDefine = regexp.MustCompile(`^#\s*define\s+OPENSSL_VERSION_(NUMBER|TEXT)\b(.*)$`)
+	versionNumber = regexp.MustCompile(`^0[xX]1010([01])([[:xdigit:]]{2})[fF][lL]?$`)
+	versionText   = regexp.MustCompile(`^"OpenSSL ([^ "]+)(?:\s+[^"]*)?"$`)
+	headerComment = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
+)
+
+// OpenSSL 1.1 encodes MNNFFPPS in hex: PP is the patch letter (a = 1),
+// and only status f denotes a final release. 1.1.0 also has a -fips text
+// branch; both spellings must agree with the same numeric release.
+func legacyReleaseOf(data string) (string, error) {
+	var version, text, fips string
+	for _, line := range strings.Split(headerComment.ReplaceAllString(data, " "), "\n") {
+		match := versionDefine.FindStringSubmatch(strings.TrimSpace(line))
+		if match == nil {
+			continue
+		}
+		value := strings.TrimSpace(match[2])
+		if match[1] == "NUMBER" {
+			number := versionNumber.FindStringSubmatch(value)
+			if number == nil || version != "" {
+				return "", fmt.Errorf("invalid or duplicate OPENSSL_VERSION_NUMBER in %s: expected a stable OpenSSL 1.1 release", versionHeader)
+			}
+			version = "1.1." + number[1]
+			if patch, _ := strconv.ParseUint(number[2], 16, 8); patch != 0 {
+				version += string(rune('a' + patch - 1))
+			}
+			continue
+		}
+		label := versionText.FindStringSubmatch(value)
+		switch {
+		case label == nil:
+			return "", fmt.Errorf("invalid OPENSSL_VERSION_TEXT in %s", versionHeader)
+		case strings.HasSuffix(label[1], "-fips") && fips == "":
+			fips = label[1]
+		case text == "":
+			text = label[1]
+		default:
+			return "", fmt.Errorf("duplicate OPENSSL_VERSION_TEXT in %s", versionHeader)
+		}
+	}
+	if !stable11.MatchString(version) || text != version || fips != "" && fips != version+"-fips" {
+		return "", fmt.Errorf("missing or invalid %s: OPENSSL_VERSION_NUMBER and OPENSSL_VERSION_TEXT must identify the same stable OpenSSL 1.1 release", versionHeader)
 	}
 	return version, nil
 }

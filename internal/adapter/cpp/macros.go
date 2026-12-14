@@ -28,7 +28,7 @@ var (
 	paste   = regexp.MustCompile(`\s*##\s*`)
 )
 
-func readHeaders(files map[string]string) (map[string]string, definitions) {
+func readHeaders(files map[string]string, legacy bool) (map[string]string, definitions) {
 	headers, macros := map[string]string{}, definitions{}
 	for _, file := range slices.Sorted(maps.Keys(files)) {
 		if !strings.HasPrefix(file, headerDir+"/") {
@@ -54,6 +54,11 @@ func readHeaders(files map[string]string) (map[string]string, definitions) {
 			if match == nil || match[3] == "" {
 				continue
 			}
+			// In 1.1 only the EXPORT_VAR_AS_FUNCTION branch of this
+			// generator declares a function. Skip the variable definition.
+			if legacy && match[1] == "DECLARE_ASN1_ITEM" && strings.HasPrefix(match[3], "OPENSSL_EXTERN const ASN1_ITEM ") {
+				continue
+			}
 			m := macro{header: header, body: match[3]}
 			if strings.TrimSpace(match[2]) != "" {
 				for _, arg := range strings.Split(match[2], ",") {
@@ -72,10 +77,13 @@ func readHeaders(files map[string]string) (map[string]string, definitions) {
 // of generated names or signatures. STACK_OF and LHASH helpers are inline.
 var generator = regexp.MustCompile(`\b(DECLARE_\w+|DEFINE_\w+|PEM_\w+_fnsig)\s*\(([^()]*)\)`)
 
-func (macros definitions) expand(code string) (string, error) {
+func (macros definitions) expand(code string, legacy bool) (string, error) {
 	for depth := 0; depth < 20; depth++ {
 		calls := generator.FindAllStringSubmatchIndex(code, -1)
 		if len(calls) == 0 {
+			if legacy {
+				return unwrapDeprecated(code)
+			}
 			return code, nil
 		}
 		var result strings.Builder
@@ -112,6 +120,32 @@ func (macros definitions) expand(code string) (string, error) {
 		code = result.String()
 	}
 	return "", fmt.Errorf("excessive declaration macro nesting")
+}
+
+var deprecated = regexp.MustCompile(`\bDEPRECATEDIN_[0-9_]+\s*\(`)
+
+// In 1.1 the macro wraps a whole prototype (including nested callback
+// parameters) and supplies its semicolon, rather than annotating the prefix.
+func unwrapDeprecated(code string) (string, error) {
+	var result strings.Builder
+	for {
+		loc := deprecated.FindStringIndex(code)
+		if loc == nil {
+			if result.Len() == 0 {
+				return code, nil
+			}
+			result.WriteString(code)
+			return result.String(), nil
+		}
+		args, rest, err := arguments(code[loc[1]:])
+		if err != nil || len(args) != 1 {
+			return "", fmt.Errorf("invalid deprecated declaration")
+		}
+		result.WriteString(code[:loc[0]])
+		result.WriteString(args[0])
+		result.WriteString(";\n")
+		code = rest
+	}
 }
 
 // A wrapper belongs to its public header, even when it calls a helper in

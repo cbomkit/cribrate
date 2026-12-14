@@ -328,12 +328,11 @@ def helper(): pass
 	}
 }
 
-// opensslFixture pairs the example inputs with a cached OpenSSL source release.
-func opensslFixture(t *testing.T, rules, profile string) app.Options {
+func opensslInputs(t *testing.T, rules, profile string) app.Options {
 	t.Helper()
 	root := t.TempDir()
 	options := app.Options{
-		Cache: root, Version: "3.6.0", Rules: filepath.Join(root, rules), Profile: filepath.Join(root, profile),
+		Cache: root, Rules: filepath.Join(root, rules), Profile: filepath.Join(root, profile),
 		Output: filepath.Join(root, "report.json"), SaveInventory: filepath.Join(root, "inventory.json"),
 	}
 	for _, file := range []string{options.Rules, options.Profile} {
@@ -343,10 +342,15 @@ func opensslFixture(t *testing.T, rules, profile string) app.Options {
 		}
 		writeBytes(t, file, data)
 	}
-	var buffer bytes.Buffer
-	compressed := gzip.NewWriter(&buffer)
-	writer := tar.NewWriter(compressed)
-	for name, content := range map[string]string{
+	return options
+}
+
+// opensslFixture pairs the example inputs with a cached OpenSSL source release.
+func opensslFixture(t *testing.T, rules, profile string) app.Options {
+	t.Helper()
+	options := opensslInputs(t, rules, profile)
+	options.Version = "3.6.0"
+	options.Artifact = cacheOpenSSL(t, options.Cache, options.Version, map[string]string{
 		"VERSION.dat": "MAJOR=3\nMINOR=6\nPATCH=0\n",
 		"util/libcrypto.num": `EVP_MD_fetch 4715 3_0_0 EXIST::FUNCTION:
 EVP_Q_digest 4716 3_0_0 EXIST::FUNCTION:
@@ -382,8 +386,17 @@ const EVP_MD *EVP_sha256(void);
 `,
 		"include/openssl/other.h": "void outside(void);\nconst EVP_MD *EVP_sha256(void);",
 		"include/openssl/empty.h": "typedef int number;\n",
-	} {
-		if err := writer.WriteHeader(&tar.Header{Name: "openssl-3.6.0/" + name, Size: int64(len(content)), Mode: 0644}); err != nil {
+	})
+	return options
+}
+
+func cacheOpenSSL(t *testing.T, cache, version string, files map[string]string) string {
+	t.Helper()
+	var buffer bytes.Buffer
+	compressed := gzip.NewWriter(&buffer)
+	writer := tar.NewWriter(compressed)
+	for name, content := range files {
+		if err := writer.WriteHeader(&tar.Header{Name: "openssl-" + version + "/" + name, Size: int64(len(content)), Mode: 0644}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := io.WriteString(writer, content); err != nil {
@@ -396,13 +409,78 @@ const EVP_MD *EVP_sha256(void);
 	if err := compressed.Close(); err != nil {
 		t.Fatal(err)
 	}
-	options.Artifact = filepath.Join(root, "openssl", options.Version, "openssl-3.6.0.tar.gz")
-	if err := os.MkdirAll(filepath.Dir(options.Artifact), 0755); err != nil {
+	artifact := filepath.Join(cache, "openssl", version, "openssl-"+version+".tar.gz")
+	if err := os.MkdirAll(filepath.Dir(artifact), 0755); err != nil {
 		t.Fatal(err)
 	}
-	writeBytes(t, options.Artifact, buffer.Bytes())
-	writeBytes(t, options.Artifact+".sha256", []byte(coverage.SHA256(buffer.Bytes())))
-	return options
+	writeBytes(t, artifact, buffer.Bytes())
+	writeBytes(t, artifact+".sha256", []byte(coverage.SHA256(buffer.Bytes())))
+	return artifact
+}
+
+func opensslVersionsFixture(t *testing.T) app.Options {
+	t.Helper()
+	o := opensslInputs(t, "cpp-evp-versions.json", "openssl-evp-versions.json")
+	for version, number := range map[string]string{
+		"1.1.0": "0x1010000fL", "1.1.0l": "0x101000cfL", "1.1.1": "0x1010100fL", "1.1.1w": "0x1010117fL", "3.0.0": "",
+	} {
+		files := map[string]string{}
+		exports := "EVP_get_digestbyname 2435 1_1_0 EXIST::FUNCTION:\nEVP_sha256 2569 1_1_0 EXIST::FUNCTION:\n"
+		header := "const EVP_MD *EVP_get_digestbyname(const char *name);\nconst EVP_MD *EVP_sha256(void);\n"
+		if !strings.HasPrefix(version, "1.1.0") {
+			exports += "EVP_sha3_256 4325 1_1_1 EXIST::FUNCTION:\n"
+			header += "const EVP_MD *EVP_sha3_256(void);\n"
+		}
+		if version == "3.0.0" {
+			files["VERSION.dat"] = "MAJOR=3\nMINOR=0\nPATCH=0\n"
+			exports += "EVP_MD_fetch 4715 3_0_0 EXIST::FUNCTION:\nEVP_Q_digest 4716 3_0_0 EXIST::FUNCTION:\n"
+			header += `EVP_MD *EVP_MD_fetch(OSSL_LIB_CTX *, const char *, const char *);
+int EVP_Q_digest(OSSL_LIB_CTX *, const char *, const char *, const void *, size_t, unsigned char *, size_t *);`
+		} else {
+			files["include/openssl/opensslv.h"] = "# define OPENSSL_VERSION_NUMBER " + number + "\n# define OPENSSL_VERSION_TEXT \"OpenSSL " + version + "\"\n"
+		}
+		files["util/libcrypto.num"], files["include/openssl/evp.h"] = exports, header
+		cacheOpenSSL(t, o.Cache, version, files)
+	}
+	return o
+}
+
+func TestOpenSSLReleaseBoundaries(t *testing.T) {
+	ctx := context.Background()
+	o := opensslVersionsFixture(t)
+	for _, tc := range []struct {
+		version string
+		want    int
+		dropped map[string]int
+	}{
+		{"1.1.0", 2, map[string]int{"Since111": 1, "Since30": 2}},
+		{"1.1.0l", 2, map[string]int{"Since111": 1, "Since30": 2}},
+		{"1.1.1", 3, map[string]int{"Since30": 2}},
+		{"1.1.1w", 3, map[string]int{"Since30": 2}},
+		{"3.0.0", 5, map[string]int{}},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			opts := o
+			opts.Version = tc.version
+			report, err := app.Measure(ctx, opts, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := report.RuleSelection
+			if s.Version != tc.version || s.SelectedRules != tc.want || s.DroppedRules != 5-tc.want || !reflect.DeepEqual(s.Dropped, tc.dropped) {
+				t.Fatalf("rule sets: %+v", s)
+			}
+			if len(report.Algorithms.Types) != 1 || report.Algorithms.Types[0].TotalEntryPoints != tc.want ||
+				report.Algorithms.Types[0].MatchedEntryPoints != tc.want || report.Algorithms.Drift.Count != 0 {
+				t.Fatalf("bounded methods: %+v", report.Algorithms)
+			}
+			opts.Artifact = filepath.Join(o.Cache, "openssl", tc.version, "openssl-"+tc.version+".tar.gz")
+			opts.Inventory, opts.SaveInventory = o.SaveInventory, ""
+			if err := Execute(ctx, reviewArgs(opts, "--strict"), io.Discard, io.Discard); err != nil {
+				t.Fatalf("strict inventory replay: %v", err)
+			}
+		})
+	}
 }
 
 func TestOpenSSLMeasureAndReview(t *testing.T) {

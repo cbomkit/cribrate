@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "language": "cpp",
+  "detector": {"name": "fixture", "revision": "fixture", "dirty": false, "ruleSet": "cpp"},
+  "roots": ["sha256", "by-name", "sha3-256", "fetch", "digest"],
+  "ruleSets": [
+    {"id": "Since110", "versions": {"library": "openssl", "platform": false, "since": "1.1.0", "until": null, "note": "Base EVP digests"}},
+    {"id": "Since111", "versions": {"library": "openssl", "platform": false, "since": "1.1.1", "until": null, "note": "SHA-3"}},
+    {"id": "Since30", "versions": {"library": "openssl", "platform": false, "since": "3.0", "until": null, "note": "Fetch and one-shot digest"}}
+  ],
+  "rules": [
+    {
+      "id": "sha256",
+      "owners": ["<global>"],
+      "names": ["EVP_sha256"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "Since110"
+    },
+    {
+      "id": "by-name",
+      "owners": ["<global>"],
+      "names": ["EVP_get_digestbyname"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [{"type": "*", "exact": false, "children": []}],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "Since110"
+    },
+    {
+      "id": "sha3-256",
+      "owners": ["<global>"],
+      "names": ["EVP_sha3_256"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "Since111"
+    },
+    {
+      "id": "fetch",
+      "owners": ["<global>"],
+      "names": ["EVP_MD_fetch"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []}
+      ],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "Since30"
+    },
+    {
+      "id": "digest",
+      "owners": ["<global>"],
+      "names": ["EVP_Q_digest"],
+      "exactOwner": false,
+      "argumentMode": "ordered",
+      "parameters": [
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []},
+        {"type": "*", "exact": false, "children": []}
+      ],
+      "namedParameters": false,
+      "children": [],
+      "declaringRuleSet": "Since30"
+    }
+  ]
+}

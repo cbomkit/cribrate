@@ -24,7 +24,11 @@ var identity = adapter.Identity{
 	SameRelease: func(requested, actual string) bool { return requested == actual },
 }
 
-var stableRelease = regexp.MustCompile(`^3\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+var (
+	stable3 = regexp.MustCompile(`^3\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+	// The last public releases of the two historical branches were 1.1.0l and 1.1.1w.
+	stable11 = regexp.MustCompile(`^1\.1\.(?:0[a-l]?|1[a-w]?)$`)
+)
 
 func (a Adapter) Inventory(ctx context.Context, req adapter.Request) (coverage.Inventory, error) {
 	if req.Language != identity.Language || req.Library.Adapter != identity.Adapter {
@@ -34,8 +38,8 @@ func (a Adapter) Inventory(ctx context.Context, req adapter.Request) (coverage.I
 	if artifact == nil || artifact.Ecosystem != "openssl" || artifact.Coordinates != "openssl/openssl" {
 		return coverage.Inventory{}, fmt.Errorf("cpp adapter requires artifact {ecosystem: openssl, coordinates: openssl/openssl}")
 	}
-	if !stableRelease.MatchString(req.Version) {
-		return coverage.Inventory{}, fmt.Errorf("expected a stable OpenSSL 3.x release such as 3.6.0, got %q", req.Version)
+	if !stable3.MatchString(req.Version) && !stable11.MatchString(req.Version) {
+		return coverage.Inventory{}, fmt.Errorf("expected a stable OpenSSL release (1.1.0 through 1.1.0l, 1.1.1 through 1.1.1w or 3.x.y), got %q", req.Version)
 	}
 	if len(req.Namespaces) == 0 {
 		return coverage.Inventory{}, fmt.Errorf("OpenSSL inventory needs at least one header namespace")
@@ -102,11 +106,18 @@ func (a Adapter) resolve(ctx context.Context, req adapter.Request) (string, stri
 			return "", "", err
 		}
 	} else {
+		if req.Version == "1.1.1r" {
+			return "", "", fmt.Errorf("OpenSSL 1.1.1r has no published archive and checksum pair; use measure or review with --artifact and a local tarball or source tree")
+		}
 		source, err = adapter.CachePath(req.CacheDirectory, "openssl", req.Version, filename)
 		if err != nil {
 			return "", "", err
 		}
-		url := "https://github.com/openssl/openssl/releases/download/" + name + "/" + filename
+		tag := name
+		if stable11.MatchString(req.Version) {
+			tag = "OpenSSL_" + strings.ReplaceAll(req.Version, ".", "_")
+		}
+		url := "https://github.com/openssl/openssl/releases/download/" + tag + "/" + filename
 		if err := adapter.Fetch(ctx, a.Client, url+".sha256", source+".sha256", func(path string) error {
 			_, err := checksum(path, filename)
 			return err
