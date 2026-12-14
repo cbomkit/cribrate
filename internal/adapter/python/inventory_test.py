@@ -583,9 +583,30 @@ class BehaviourTest(InventoryTestCase):
         self.assertEqual(data["modules"], ["pkg"])
         self.assertEqual(Index(data).member("pkg", "run")["parameters"], ["int"])
 
+    def test_sdist_lib_layout(self):
+        files = {
+            "pkg-1.0/lib/pkg.egg-info/PKG-INFO": METADATA,
+            "pkg-1.0/lib/Crypto/__init__.py": "",
+            "pkg-1.0/lib/Crypto/Hash/SHA256.py": "def new(data=None): pass",
+            "pkg-1.0/tests/__init__.py": "",
+        }
+        archive = build_sdist(os.path.join(self.tmp, "pkg-1.0.tar.gz"), files)
+        data = self.inventory(archive, fmt="sdist", namespaces=[{"name": "Crypto.Hash", "recursive": True}])
+        self.assertEqual(data["distribution"], {"name": "pkg", "version": "1.0"})
+        self.assertEqual(data["modules"], ["Crypto", "Crypto.Hash.SHA256"])
+        self.assertEqual(Index(data).member("Crypto.Hash.SHA256", "new")["kind"], "function")
+
+    def test_sdist_python2_syntax_in_scope(self):
+        files = {"pkg-1.0/PKG-INFO": METADATA, "pkg-1.0/lib/pkg/old.py": "print 'Python 2'"}
+        archive = build_sdist(os.path.join(self.tmp, "pkg-1.0.tar.gz"), files)
+        stderr = self.fail_inventory(archive, fmt="sdist")
+        self.assertIn("cannot parse pkg-1.0/lib/pkg/old.py", stderr)
+        self.assertIn("Python 2", stderr)
+
     def test_directory(self):
         root = os.path.join(self.tmp, "site")
-        for name, content in PKG.items():
+        # An installed package named lib is not a source root.
+        for name, content in {**PKG, "lib/__init__.py": ""}.items():
             path = os.path.join(root, *name.split("/"))
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as handle:
