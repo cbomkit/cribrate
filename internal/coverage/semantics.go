@@ -33,6 +33,8 @@ type Semantics struct {
 	ClassCallConstructors bool `json:"classCallConstructors"`
 	// FunctionResultOwners lets a function's qualified name stand for its result type.
 	FunctionResultOwners bool `json:"functionResultOwners"`
+	// ModuleFactoryArguments lets a parameter name the module producing its value.
+	ModuleFactoryArguments bool `json:"moduleFactoryArguments,omitempty"`
 	// FieldConstructors matches literal constructors by any named field.
 	FieldConstructors bool `json:"fieldConstructors"`
 	// AnyTypes always satisfy a rule parameter.
@@ -45,7 +47,8 @@ func SemanticsFor(language string) Semantics {
 	case "python":
 		return Semantics{
 			Language: language, PrefixWildcards: true, NarrowArguments: true, UnrelatedArguments: "review",
-			NamedBinding: true, ClassCallConstructors: true, FunctionResultOwners: true, AnyTypes: []string{"typing.Any"},
+			NamedBinding: true, ClassCallConstructors: true, FunctionResultOwners: true,
+			ModuleFactoryArguments: true, AnyTypes: []string{"typing.Any"},
 		}
 	case "go":
 		return Semantics{Language: language, Normalization: "go-package-name", UnrelatedArguments: "review", FieldConstructors: true, AnyTypes: []string{"any", "interface{}"}}

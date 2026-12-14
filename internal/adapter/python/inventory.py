@@ -43,6 +43,7 @@ def _typing(*names):
 
 UNION_NAMES = _typing("Union")
 OPTIONAL_NAMES = _typing("Optional")
+LITERAL_NAMES = _typing("Literal")
 SELF_NAMES = _typing("Self")
 UNWRAP_NAMES = _typing("Annotated", "ClassVar", "Final", "Required", "NotRequired", "ReadOnly") | frozenset(
     ("dataclasses.InitVar",)
@@ -1183,10 +1184,44 @@ class Analyzer(object):
                     return parts or [ANY]
                 if name in OPTIONAL_NAMES:
                     return self._render(modname, args[0], self_type, scope, depth + 1) + ["None"]
+                if name in LITERAL_NAMES:
+                    parts = []
+                    for arg in args:
+                        parts.extend(self.literal_types(modname, arg, scope, depth + 1))
+                    return parts
                 if name in UNWRAP_NAMES:
                     return self._render(modname, args[0], self_type, scope, depth + 1)
             return self.render_target(origin, self_type, depth)
         return [ANY]
+
+    def literal_types(self, modname, expr, scope, depth):
+        """Literal arguments are values: a string here is never a forward reference."""
+        if isinstance(expr, ast.Constant):
+            if expr.value is None:
+                return ["None"]
+            if type(expr.value) in (str, bytes, int, bool):
+                return [type(expr.value).__name__]
+        if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
+            if isinstance(expr.operand, ast.Constant) and type(expr.operand.value) is int:
+                return ["int"]
+        if isinstance(expr, ast.Attribute):
+            owner = self.resolve_scoped(modname, expr.value, scope)
+            if owner[0] == "class" and self.external_ancestors(owner[1]) & ENUM_NAMES:
+                return [self.display(owner[1])]
+
+        # Literal can contain other Literal types, including through type aliases.
+        if isinstance(expr, (ast.Name, ast.Attribute)):
+            target = self.resolve_scoped(modname, expr, scope)
+            if target[0] == "alias" and isinstance(target[2], ast.Subscript):
+                origin = self.resolve_expr(target[1], target[2].value)
+                if origin[0] == "external" and origin[1] in LITERAL_NAMES:
+                    return [t if t != ANY else "typing.Literal" for t in self.render_target(target, None, depth)]
+        if isinstance(expr, ast.Subscript) and depth < MAX_DEPTH:
+            origin = self.resolve_scoped(modname, expr.value, scope)
+            if origin[0] == "external" and origin[1] in LITERAL_NAMES:
+                return self._render(modname, expr, None, scope, depth)
+        # An unknown value must not become Any, which would match every rule.
+        return ["typing.Literal"]
 
     def render_target(self, target, self_type, depth):
         kind = target[0]
