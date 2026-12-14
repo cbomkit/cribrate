@@ -93,7 +93,10 @@ review. An unrestricted `any` rule still matches.
   their module or package as owner. Go struct literals are constructors whose
   parameters are the exported fields.
 - `parameters` contains canonical declared types in order. Python unions are
-  written `A | B`; every alternative needs its own hierarchy record. `static` and
+  written `A | B`; every alternative needs its own hierarchy record. Python
+  `Literal` annotations use the types of their values: `Literal["binary", "der"]`
+  becomes `str`, while `Literal[0, False]` becomes `int | bool`. Unresolved
+  values keep `typing.Literal` rather than matching every type. `static` and
   `returnType` are required for methods, functions, and variables.
 - `parameterDetails`, aligned with `parameters`, records names, optionality, and
   keyword-only binding where the ecosystem has them. `variadic` marks members
@@ -120,6 +123,12 @@ the report's `metadata.matchingSemantics`.
 | Python | Exact qualified names; `Module.Class(...)` reaches constructors; a function name stands for its return type | `.*` prefix wildcards; unresolved values make mismatches review; keywords bind by name | Unrestricted, as the detector traces values by name |
 | Go | Full import paths when both sides have one (`crypto/hkdf` differs from `golang.org/x/crypto/hkdf`), else package names; pointers ignored | Package-name types; no overloading, so mismatches are review | Unrestricted |
 | C# | Simple type names as written in source; no subtype matching for named receivers | Keyword aliases (`int`), argument categories, named and optional binding; known category clashes are rejected | Receiver rules apply to the factory's result type and its subtypes |
+
+A Python rule parameter can name a module that produces the argument. For
+example, a rule expecting `pkg.keys` can match a parameter declared as `Key`
+if one of that parameter's selected child rules matches `pkg.keys.generate`
+and the function returns `Key`. The child signature must match independently.
+A shared module prefix or an unknown return type is insufficient evidence.
 
 The matcher estimates declaration compatibility only. Returning a normalized
 inventory alone does not prove that all language-specific call semantics are

@@ -182,6 +182,79 @@ func TestPythonKeywordDependencyEvidence(t *testing.T) {
 	}
 }
 
+func TestPythonModuleFactoryArguments(t *testing.T) {
+	const module = "pkg.keys"
+	newScheme := details(method("pkg.scheme", "new", "pkg.Other | pkg.keys.Key", "str", "str"), "key", "mode", "?encoding")
+	root := named(declaration("root", "pkg.scheme", "new", module, "str", "str"), "key", "mode", "?encoding")
+	root.Parameters[0].Children = []string{"generate", "construct", "import"}
+	generate := named(declaration("generate", module, "generate", "int"), "bits")
+	generate.Owners = append(generate.Owners, "other.keys")
+	construct := withRule(declaration("construct", module, "construct"), func(r *Rule) { r.ArgumentMode = "any" })
+	importKey := declaration("import", module, "import_key", "bytes")
+	factory := func(name, parameter string) Member {
+		member := method(module, name, parameter)
+		member.Kind, member.Static, member.ReturnType = "function", true, "pkg.keys.Key"
+		return member
+	}
+	inventory := Inventory{
+		Language: "python", Types: []Type{{Name: module, Module: true}},
+		Members: []Member{newScheme, details(factory("generate", "int"), "bits"), factory("construct", "tuple"), factory("import_key", "bytes")},
+	}
+	rules := []Rule{root, generate, construct, importKey}
+	if got := statuses(t, inventory, rules); !reflect.DeepEqual(got, []string{"contextual", "contextual", "contextual", "direct"}) {
+		t.Fatalf("module-bound argument and key factories: %v", got)
+	}
+
+	// A factory can resolve only its own argument. A mismatched mode still
+	// makes the whole path uncertain, as for a non-string Literal.
+	inventory.Members[0].Parameters[1] = "int"
+	if got := statuses(t, inventory, rules); !reflect.DeepEqual(got, []string{"review", "review", "review", "review"}) {
+		t.Fatalf("factory masked an unrelated parameter mismatch: %v", got)
+	}
+}
+
+func TestPythonModuleFactoryEvidence(t *testing.T) {
+	const module = "pkg.keys"
+	consume := method("pkg", "consume", "pkg.keys.Key | None")
+	makeKey := method(module, "make", "int")
+	makeKey.Kind, makeKey.Static, makeKey.ReturnType = "function", true, "pkg.keys.Key"
+	child := declaration("child", module, "make", "int")
+	for _, test := range []struct {
+		name    string
+		factory Member
+		rule    Rule
+		want    string
+	}{
+		{"positional", makeKey, child, "direct"},
+		{"subtype in union", withMember(makeKey, func(m *Member) { m.ReturnType = "pkg.SubKey | None" }), child, "direct"},
+		{"same module, wrong type", withMember(makeKey, func(m *Member) { m.ReturnType = "pkg.keys.Other" }), child, "review"},
+		{"unknown result", withMember(makeKey, func(m *Member) { m.ReturnType = "typing.Any | None" }), child, "review"},
+		{"excluded factory", withMember(makeKey, func(m *Member) { m.Exclusion = "unavailable" }), child, "review"},
+		{"method", withMember(makeKey, func(m *Member) { m.Kind = "method" }), child, "review"},
+		{"wrong owner", makeKey, declaration("child", "pkg.other", "make", "int"), "review"},
+		{"wrong name", makeKey, declaration("child", module, "other", "int"), "review"},
+		{"wrong arity", makeKey, declaration("child", module, "make"), "review"},
+		{"uncertain child", makeKey, declaration("child", module, "make", "str"), "review"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := declaration("root", "pkg", "consume", module)
+			root.Parameters[0].Children = []string{"child"}
+			// A factory linked only to a different parameter cannot help consume.
+			other := declaration("other", "pkg", "save", module)
+			other.Parameters[0].Children = []string{"unlinked"}
+			unlinked := declaration("unlinked", module, "make", "int")
+			inventory := Inventory{
+				Language: "python", Types: []Type{{Name: module, Module: true}}, Members: []Member{consume, test.factory},
+				Hierarchy: map[string][]string{"pkg.SubKey": {"pkg.keys.Key"}},
+			}
+			got := bySignature(inventory, []Rule{root, test.rule, other, unlinked}, "root", "other")
+			if got[Signature(consume)] != test.want {
+				t.Fatalf("got %v, want consumer %s", got, test.want)
+			}
+		})
+	}
+}
+
 func TestGoSemantics(t *testing.T) {
 	newCipher := withMember(method("crypto/aes", "NewCipher", "[]byte"), func(m *Member) { m.Kind, m.Static, m.ReturnType = "function", true, "crypto/cipher.Block" })
 	gcm := withMember(method("crypto/cipher", "NewGCM", "crypto/cipher.Block"), func(m *Member) { m.Kind, m.Static, m.ReturnType = "function", true, "crypto/cipher.AEAD" })

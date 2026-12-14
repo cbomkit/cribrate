@@ -36,7 +36,7 @@ type Adapter struct {
 
 var _ adapter.Adapter = Adapter{}
 
-var identity = adapter.Identity{Language: "python", Adapter: "python", Version: "3", Separator: ".", SameRelease: sameRelease}
+var identity = adapter.Identity{Language: "python", Adapter: "python", Version: "4", Separator: ".", SameRelease: sameRelease}
 var projectPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$`)
 var versionPattern = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc|\.post|\.dev)[0-9]+)*$`)
 

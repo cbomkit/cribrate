@@ -546,6 +546,37 @@ class WheelInventoryTest(InventoryTestCase):
 
 
 class BehaviourTest(InventoryTestCase):
+    def test_literal_values_preserve_their_types(self):
+        files = {
+            "pkg-1.0.dist-info/METADATA": METADATA,
+            "pkg/__init__.py": """
+                from typing import Literal, Optional
+                from typing_extensions import Literal as Lit
+                from enum import Enum
+
+                class Mode(Enum):
+                    FAST = "fast"
+
+                Encoding = Lit["binary", "der"]
+                def new(mode: Literal["fips-186-3", "sec1", "Mode"], encoding: Encoding) -> Lit[True, False]: ...
+                def choose(value: Literal[-1, 0, +1, False, b"x", None, Mode.FAST]) -> Optional[Encoding]: ...
+                def nested(value: Literal[Encoding, Literal[2, 3], "raw"]): ...
+                def unknown(value: Lit[not_resolved]): ...
+            """,
+        }
+        data = self.inventory(self.wheel(files))
+        index = Index(data)
+        new = index.member("pkg", "new")
+        self.assertEqual(new["parameters"], ["str", "str"])
+        self.assertEqual(new["returnType"], "bool")
+        choose = index.member("pkg", "choose")
+        self.assertEqual(choose["parameters"], ["int | bool | bytes | None | pkg.Mode"])
+        self.assertEqual(choose["returnType"], "str | None")
+        self.assertEqual(index.member("pkg", "nested")["parameters"], ["str | int"])
+        self.assertEqual(index.member("pkg", "unknown")["parameters"], ["typing.Literal"])
+        for name in ("str", "int", "bool", "bytes", "None", "pkg.Mode"):
+            self.assertIn(name, data["hierarchy"])
+
     def test_generic_unpack_supplies_keyword_only_parameters(self):
         files = {
             "pkg-1.0.dist-info/METADATA": METADATA,
@@ -852,7 +883,7 @@ class BehaviourTest(InventoryTestCase):
         }
         data = self.inventory(self.wheel(files))
         odd = Index(data).member("pkg.X", "odd")
-        self.assertEqual(odd["parameters"], ["typing.Any", "typing.Any", "typing.Literal", "typing.Callable"])
+        self.assertEqual(odd["parameters"], ["typing.Any", "typing.Any", "str", "typing.Callable"])
         self.assertIn("int", odd["returnType"].split(" | "))
         hierarchy = data["hierarchy"]
         seen = set()

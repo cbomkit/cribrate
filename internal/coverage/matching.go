@@ -43,6 +43,7 @@ type matcher struct {
 	canonical map[string]string
 	aliases   map[string][]string
 	results   map[string][]string
+	factories map[string]map[string][]string // module -> parameter child rule -> result types
 	anyTypes  map[string]bool
 }
 
@@ -177,16 +178,71 @@ func (m *matcher) narrower(expected, declared string) bool {
 	return IsType(m.resolve(expected), declared, m.hierarchy, false)
 }
 
-func (m *matcher) parameter(declared, expected string, exact bool) string {
-	expected = m.normalize(expected)
+// A Python module is not a class. Only an independently matching function
+// reached through the argument's own child rule can supply a concrete type.
+// Build the index before using it so cyclic rules cannot justify themselves.
+func (m *matcher) factoryResults(inventory Inventory, rules map[string]Rule) map[string]map[string][]string {
+	results := map[string]map[string][]string{}
+	for _, owner := range inventory.Types {
+		if owner.Module {
+			results[owner.Name] = map[string][]string{}
+		}
+	}
+	for _, rule := range rules {
+		for _, parameter := range rule.Parameters {
+			children := results[parameter.Type]
+			if children == nil {
+				continue
+			}
+			for _, child := range parameter.Children {
+				if slices.Contains(rules[child].Owners, parameter.Type) {
+					children[child] = nil
+				}
+			}
+		}
+	}
+
+	for _, member := range inventory.Members {
+		children := results[member.Owner]
+		if len(children) == 0 || member.Kind != "function" || member.Exclusion != "" || member.ReturnType == "" {
+			continue
+		}
+		forms := m.callForms(member)
+		for child := range children {
+			if m.signature(member, forms, rules[child]) != "compatible" {
+				continue
+			}
+			for _, result := range Alternatives(member.ReturnType) {
+				if result != "None" && !m.anyTypes[result] && !slices.Contains(inventory.UniversalTypes, result) {
+					children[child] = append(children[child], m.resolve(result))
+				}
+			}
+		}
+	}
+	return results
+}
+
+func (m *matcher) parameter(declared string, parameter Parameter) string {
+	expected := m.normalize(parameter.Type)
 	if expected == "*" {
 		return "compatible"
 	}
 	alternatives := Alternatives(declared)
+	factories := m.factories[expected]
 	for _, alternative := range alternatives {
 		alternative = m.normalize(alternative)
-		if m.anyTypes[alternative] || m.isType(alternative, expected, exact) || m.semantics.sameCategory(alternative, expected) {
+		if m.anyTypes[alternative] || m.isType(alternative, expected, parameter.Exact) || m.semantics.sameCategory(alternative, expected) {
 			return "compatible"
+		}
+		if len(factories) == 0 {
+			continue
+		}
+		for _, child := range parameter.Children {
+			for _, result := range factories[child] {
+				if m.isType(result, alternative, parameter.Exact) {
+					return "compatible"
+				}
+			}
 		}
 	}
 
@@ -324,7 +380,7 @@ func (m *matcher) signature(member Member, forms []callForm, rule Rule) string {
 		if index >= len(member.Parameters) || index < len(member.ParameterDetails) && member.ParameterDetails[index].KeywordOnly {
 			continue
 		}
-		switch m.parameter(member.Parameters[index], parameter.Type, parameter.Exact) {
+		switch m.parameter(member.Parameters[index], parameter) {
 		case "":
 			return ""
 		case "review":
@@ -380,15 +436,15 @@ func (m *matcher) bindNamed(member Member, rule Rule) string {
 		mandatory := parameter.Name == nil || !parameter.Optional
 		status := ""
 		if slot >= 0 && !used[slot] {
-			status = m.parameter(member.Parameters[slot], parameter.Type, parameter.Exact)
+			status = m.parameter(member.Parameters[slot], parameter)
 		}
 
 		// Arguments past the declared list bind to a params array or variadic tail.
 		if slot < 0 && member.Variadic && index >= len(details) && len(member.Parameters) > 0 {
 			last := member.Parameters[len(member.Parameters)-1]
-			status = m.parameter(strings.TrimSuffix(last, "[]"), parameter.Type, parameter.Exact)
+			status = m.parameter(strings.TrimSuffix(last, "[]"), parameter)
 			if status == "" {
-				status = m.parameter(last, parameter.Type, parameter.Exact)
+				status = m.parameter(last, parameter)
 			}
 			if status != "" {
 				if status == "review" && mandatory {
@@ -517,6 +573,9 @@ func Compare(inventory Inventory, selection Selection) []MatchedMember {
 	rules := map[string]Rule{}
 	for _, rule := range selection.Rules {
 		rules[rule.ID] = rule
+	}
+	if m.semantics.ModuleFactoryArguments {
+		m.factories = m.factoryResults(inventory, rules)
 	}
 	pending := []visit{}
 	for _, root := range selection.Roots {

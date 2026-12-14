@@ -69,11 +69,10 @@ inventory can be measured against a new rule manifest without running
 inspection again. JDK inventories are bound to the runtime's release file
 instead of an archive.
 
-Python adapter v3 records keyword-only fields from `Unpack[TypedDict]` and
-distinguishes open-ended `**kwargs` from a zero-argument signature. Regenerate
-older Python inventories by running `measure` with `--save-inventory` and
-omitting `--inventory`. Python entry-point labels now include keyword-only
-parameter names to distinguish overloads.
+Python adapter v4 records the underlying types of `Literal` values in the
+v3 inventory format. Regenerate older Python inventories by running `measure`
+with `--save-inventory` and omitting `--inventory`. Entry-point labels include
+keyword-only parameter names, open-ended `**kwargs`, and the normalized types.
 
 The Java adapter also imports the previous Python PoC's unversioned Java
 inventory format after checking its checksum. Saving it writes the new v1
