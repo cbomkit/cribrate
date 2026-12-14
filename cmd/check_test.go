@@ -15,12 +15,12 @@ import (
 	"github.com/cbomkit/cribrate/internal/coverage"
 )
 
-// suiteFixture lays out a hermetic suite: a Go rule manifest, one profile with two
-// reviewed releases, and both module zips seeded in the artifact cache.
+// suiteFixture holds the inputs and baseline for an offline check.
 type suiteFixture struct {
 	root, rules, profiles, cache, baseline string
 }
 
+// newSuiteFixture seeds the artifact cache with two reviewed Go module releases.
 func newSuiteFixture(t *testing.T) suiteFixture {
 	t.Helper()
 	root := t.TempDir()
@@ -172,6 +172,29 @@ func TestCheckGatesCoverageAgainstBaseline(t *testing.T) {
 	summary, _ = os.ReadFile(summaryPath)
 	if !strings.Contains(string(summary), "Rule coverage regressed") || !strings.Contains(string(summary), "### Gained coverage") {
 		t.Fatalf("summary was not appended: %s", summary)
+	}
+}
+
+func TestCheckOpenSSLEntryPoints(t *testing.T) {
+	o := opensslFixture(t)
+	f := suiteFixture{root: o.Cache, rules: o.Rules, profiles: o.Profile, cache: o.Cache, baseline: filepath.Join(o.Cache, "baseline.json")}
+	if _, _, err := f.check(t, "--update"); err != nil {
+		t.Fatal(err)
+	}
+	mutateDocument(t, f.rules, func(d map[string]any) {
+		rule := d["rules"].([]any)[0].(map[string]any)
+		rule["names"], rule["argumentMode"] = []string{"EVP_MD_fetch", "EVP_sha256"}, "any"
+	})
+	stdout, _, err := f.check(t)
+	if err != nil || !strings.Contains(stdout, "improved: 1 gained") {
+		t.Fatalf("second digest rule: %v, %s", err, stdout)
+	}
+	mutateDocument(t, f.rules, func(d map[string]any) {
+		d["rules"].([]any)[0].(map[string]any)["owners"] = []string{}
+	})
+	stdout, _, err = f.check(t)
+	if exitCode(err) != 1 || !strings.Contains(stdout, "lost libcrypto EVP_MD_fetch(") {
+		t.Fatalf("owner-less rule: %v, %s", err, stdout)
 	}
 }
 
