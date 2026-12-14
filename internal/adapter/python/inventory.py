@@ -383,7 +383,7 @@ def sdist_layout(paths, root, namespace_tops):
                     singles.add(info[0][0])
         return packages, directories, singles
 
-    surveys = [(prefix, survey(prefix)) for prefix in (root + "src/", root)]
+    surveys = [(prefix, survey(prefix)) for prefix in (root + "src/", root, root + "lib/")]
     chosen = None
     for prefix, (packages, directories, singles) in surveys:
         if namespace_tops & (directories | singles):
@@ -397,12 +397,11 @@ def sdist_layout(paths, root, namespace_tops):
     if chosen is None:
         chosen = root, set()
     prefix, packages = chosen
-    src_layout = prefix.endswith("src/")
 
     def include(parts, is_init):
         top = parts[0]
         if len(parts) == 1 and not is_init:
-            return src_layout or top in namespace_tops
+            return prefix != root or top in namespace_tops
         return top in packages or top in namespace_tops
 
     return collect_modules(paths, [prefix], include)
@@ -432,7 +431,7 @@ def wheel_metadata(files, namespace_tops):
 def sdist_metadata(files, root):
     if root + "PKG-INFO" in files:
         return root + "PKG-INFO"
-    for prefix in (root, root + "src/"):
+    for prefix in (root, root + "src/", root + "lib/"):
         candidates = sorted(
             p for p in files if p.startswith(prefix) and re.match(r"^[^/]+\.egg-info/PKG-INFO$", p[len(prefix):])
         )
@@ -455,10 +454,12 @@ def plan(files, fmt, namespace_tops):
     root = single_root(paths)
     if root and NAME_VERSION.match(root[:-1]) and not root[:-1].endswith((".dist-info", ".data")):
         return sdist_layout(paths, root, namespace_tops), sdist_metadata(files, root)
-    if any(p.startswith("src/") and p.endswith(("/__init__.py", "/__init__.pyi")) for p in paths):
+    metadata = wheel_metadata(files, namespace_tops)
+    if metadata is None and any(
+        p.startswith(("src/", "lib/")) and p.endswith(("/__init__.py", "/__init__.pyi")) for p in paths
+    ):
         return sdist_layout(paths, "", namespace_tops), sdist_metadata(files, "")
-    metadata = wheel_metadata(files, namespace_tops) or sdist_metadata(files, "")
-    return wheel_layout(paths), metadata
+    return wheel_layout(paths), metadata or sdist_metadata(files, "")
 
 
 # ---------------------------------------------------------------------------------------
@@ -709,8 +710,8 @@ class Analyzer(object):
                 where = "%s line %s" % (path, line) if line else path
                 if self.in_namespaces(name):
                     fail(
-                        "cannot parse %s (module %s) with Python %s: %s; the distribution may require a newer "
-                        "Python interpreter" % (where, name, version, detail)
+                        "cannot parse %s (module %s) with Python %s: %s; the source may use Python 2 syntax "
+                        "or require a newer Python 3 interpreter" % (where, name, version, detail)
                     )
                 warn("skipping unparsable module %s (%s): %s" % (name, where, detail))
                 continue

@@ -94,13 +94,67 @@ func (a Adapter) Inventory(ctx context.Context, request adapter.Request) (covera
 
 // release is the subset of PyPI's JSON API used to select one distribution file.
 type release struct {
-	URLs []struct {
-		Filename    string            `json:"filename"`
-		URL         string            `json:"url"`
-		PackageType string            `json:"packagetype"`
-		Digests     map[string]string `json:"digests"`
-		Yanked      bool              `json:"yanked"`
-	} `json:"urls"`
+	URLs []releaseFile `json:"urls"`
+}
+
+type releaseFile struct {
+	Filename    string            `json:"filename"`
+	URL         string            `json:"url"`
+	PackageType string            `json:"packagetype"`
+	Digests     map[string]string `json:"digests"`
+	Yanked      bool              `json:"yanked"`
+}
+
+func isSdist(name string) bool {
+	return strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".zip")
+}
+
+var python3Tag = regexp.MustCompile(`(^|\.)[a-z]+3[0-9]*(\.|$)`)
+
+// rank prefers Python 3 wheels, even for other platforms: we read
+// sources and stubs without loading native code. Negative ranks are unsupported.
+func (file releaseFile) rank() int {
+	if file.PackageType == "sdist" && isSdist(file.Filename) {
+		return 4
+	}
+	stem, wheel := strings.CutSuffix(file.Filename, ".whl")
+	if file.PackageType != "bdist_wheel" || !wheel {
+		return -1
+	}
+	// The last three fields are interpreter, ABI and platform. The interpreter
+	// field may contain multiple dot-separated tags, e.g. py2.py3.
+	parts := strings.Split(stem, "-")
+	n := len(parts)
+	if n < 5 || !python3Tag.MatchString(parts[n-3]) {
+		return -1
+	}
+	abi, platform := parts[n-2], parts[n-1]
+	switch {
+	case abi == "none" && platform == "any":
+		return 0
+	case abi == "abi3" && strings.Contains(platform, "manylinux") && strings.Contains(platform, "x86_64"):
+		return 1
+	case abi == "abi3":
+		return 2
+	default:
+		return 3
+	}
+}
+
+func (r release) preferredFile() *releaseFile {
+	var best *releaseFile
+	var bestRank int
+	for i := range r.URLs {
+		file := &r.URLs[i]
+		rank := file.rank()
+		if file.Yanked || rank < 0 {
+			continue
+		}
+		if best == nil || rank < bestRank || rank == bestRank && file.Filename < best.Filename {
+			best, bestRank = file, rank
+		}
+	}
+	return best
 }
 
 func (a Adapter) resolve(ctx context.Context, request adapter.Request) (string, error) {
@@ -140,35 +194,10 @@ func (a Adapter) resolve(ctx context.Context, request adapter.Request) (string, 
 		return "", err
 	}
 
-	// Stubs make every platform wheel equivalent; prefer a universal or abi3 wheel, then the sdist.
-	rank := func(name, kind string) int {
-		switch {
-		case kind == "bdist_wheel" && strings.HasSuffix(name, "-none-any.whl"):
-			return 0
-		case kind == "bdist_wheel" && strings.Contains(name, "-abi3-") && strings.Contains(name, "manylinux") && strings.Contains(name, "x86_64"):
-			return 1
-		case kind == "bdist_wheel" && strings.Contains(name, "-abi3-"):
-			return 2
-		case kind == "sdist":
-			return 3
-		case kind == "bdist_wheel":
-			return 4
-		}
-		return 9
+	chosen := document.preferredFile()
+	if chosen == nil {
+		return "", fmt.Errorf("PyPI release %s %s has no usable Python 3 wheel or supported sdist (.tar.gz or .zip)", project, request.Version)
 	}
-	best, bestRank := -1, 9
-	for index, file := range document.URLs {
-		if file.Yanked {
-			continue
-		}
-		if value := rank(file.Filename, file.PackageType); value < bestRank || value == bestRank && best >= 0 && file.Filename < document.URLs[best].Filename {
-			best, bestRank = index, value
-		}
-	}
-	if best < 0 {
-		return "", fmt.Errorf("PyPI release %s %s has no wheel or sdist", project, request.Version)
-	}
-	chosen := document.URLs[best]
 	if strings.ContainsAny(chosen.Filename, `/\`) || !strings.HasPrefix(chosen.URL, "https://") {
 		return "", fmt.Errorf("unexpected PyPI file %q", chosen.Filename)
 	}
@@ -208,10 +237,10 @@ func format(artifact string) (string, error) {
 		return "directory", nil
 	case strings.HasSuffix(artifact, ".whl"):
 		return "wheel", nil
-	case strings.HasSuffix(artifact, ".tar.gz"):
+	case isSdist(artifact):
 		return "sdist", nil
 	}
-	return "", fmt.Errorf("Python artifact must be a .whl, .tar.gz sdist, or source directory")
+	return "", fmt.Errorf("Python artifact must be a wheel (.whl), sdist (.tar.gz or .zip), or source directory")
 }
 
 // digestOf identifies an archive by its bytes or a directory by its Python sources and stubs.
@@ -233,20 +262,25 @@ func digestOf(artifact string) (string, error) {
 
 // verifyArchive rejects archives the helper would refuse before starting Python.
 func verifyArchive(artifact, kind string) error {
-	switch kind {
-	case "wheel":
+	switch {
+	case kind == "directory":
+		return nil
+	case kind == "wheel" || strings.HasSuffix(artifact, ".zip"):
 		archive, err := zip.OpenReader(artifact)
 		if err != nil {
 			return err
 		}
 		defer archive.Close()
+		if kind == "sdist" {
+			return nil
+		}
 		for _, file := range archive.File {
 			if strings.HasSuffix(file.Name, ".dist-info/METADATA") {
 				return nil
 			}
 		}
 		return fmt.Errorf("wheel has no .dist-info/METADATA")
-	case "sdist":
+	case kind == "sdist":
 		file, err := os.Open(artifact)
 		if err != nil {
 			return err

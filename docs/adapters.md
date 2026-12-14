@@ -128,6 +128,13 @@ Downloads are published to the cache only after verification: JAR manifests,
 PyPI SHA-256 digests, Go module zip layout, Go release `VERSION`, and NuGet
 `.nuspec` metadata.
 
+For a PyPI release, cribrate skips yanked files and prefers Python 3 wheels:
+universal first, then `abi3`, then other platform wheels. Static inspection
+works across platforms. If no such wheel is available, cribrate looks for a
+`.tar.gz` or `.zip` sdist with modules under `src/`, at the root, or under
+`lib/`. Filename order breaks ties. If a requested module cannot be parsed
+with Python 3, inspection fails rather than substituting another release.
+
 ## Version interpretation
 
 | Adapter | Requested version | Verified against |
