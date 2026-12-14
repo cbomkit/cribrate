@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "name": "OpenSSL EVP release boundaries",
+  "library": "openssl",
+  "language": "cpp",
+  "artifact": {"ecosystem": "openssl", "coordinates": "openssl/openssl"},
+  "reviewedVersions": ["1.1.0", "1.1.0l", "1.1.1", "1.1.1w", "3.0.0"],
+  "typeSelection": "explicit",
+  "packages": [{"name": "include/openssl/evp.h", "recursive": false}],
+  "families": {"MessageDigest": ["libcrypto"]},
+  "explicitTypes": {
+    "libcrypto": {
+      "family": "MessageDigest",
+      "reason": "Digest functions available at each OpenSSL release boundary",
+      "methodsOnly": true,
+      "methods": [
+        {"name": "EVP_sha256", "since": "1.1.0"},
+        {"name": "EVP_get_digestbyname", "since": "1.1.0"},
+        {"name": "EVP_sha3_256", "since": "1.1.1"},
+        {"name": "EVP_MD_fetch", "since": "3.0"},
+        {"name": "EVP_Q_digest", "since": "3.0"}
+      ]
+    }
+  },
+  "factoryMethods": [],
+  "supportingContracts": [],
+  "excludedTypes": {},
+  "notes": []
+}

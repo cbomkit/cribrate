@@ -242,6 +242,49 @@ func TestCheckOpenSSLEntryPoints(t *testing.T) {
 	}
 }
 
+func TestCheckOpenSSLReleaseBounds(t *testing.T) {
+	o := opensslVersionsFixture(t)
+	f := suiteFixture{root: o.Cache, rules: o.Rules, profiles: o.Profile, cache: o.Cache, baseline: filepath.Join(o.Cache, "baseline.json")}
+	if _, _, err := f.check(t, "--update"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.check(t, "--fail-on", "change"); err != nil {
+		t.Fatal(err)
+	}
+	// A 3.x-only check would miss this misplaced lower bound entirely.
+	mutateDocument(t, f.rules, func(d map[string]any) {
+		d["ruleSets"].([]any)[1].(map[string]any)["versions"].(map[string]any)["since"] = "3.0"
+	})
+	output := filepath.Join(f.root, "comparison.json")
+	if _, _, err := f.check(t, "--output", output); exitCode(err) != 1 {
+		t.Fatalf("wrong SHA-3 lower bound passed: %v", err)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var diff coverage.Comparison
+	if err := json.Unmarshal(data, &diff); err != nil {
+		t.Fatal(err)
+	}
+	versions := []string{"1.1.0", "1.1.0l", "1.1.1", "1.1.1w", "3.0.0"}
+	if len(diff.Measurements) != len(versions) || diff.Lost != 2 || diff.Gained != 0 {
+		t.Fatalf("unexpected comparison: %+v", diff)
+	}
+	for i, m := range diff.Measurements {
+		if m.Version != versions[i] || m.Current == nil || m.Current.Drift != 0 {
+			t.Fatalf("release order or drift: %+v", m)
+		}
+		if m.Version == "1.1.1" || m.Version == "1.1.1w" {
+			if m.Status != coverage.StatusRegressed || len(m.Lost) != 1 || m.Lost[0] != (coverage.EntryPoint{Type: "libcrypto", EntryPoint: "EVP_sha3_256()"}) {
+				t.Fatalf("missing SHA-3 loss: %+v", m)
+			}
+		} else if m.Status != coverage.StatusUnchanged {
+			t.Fatalf("unrelated release changed: %+v", m)
+		}
+	}
+}
+
 func TestCheckTLSMacroArity(t *testing.T) {
 	o := opensslFixture(t, "cpp-tls.json", "openssl-tls.json")
 	f := suiteFixture{root: o.Cache, rules: o.Rules, profiles: o.Profile, cache: o.Cache, baseline: filepath.Join(o.Cache, "baseline.json")}

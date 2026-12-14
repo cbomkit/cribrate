@@ -122,7 +122,7 @@ func archive(t *testing.T, files map[string]string) []byte {
 	compressed := gzip.NewWriter(&buffer)
 	writer := tar.NewWriter(compressed)
 	for name, content := range files {
-		if err := writer.WriteHeader(&tar.Header{Name: "openssl-3.6.0/" + name, Size: int64(len(content)), Mode: 0644}); err != nil {
+		if err := writer.WriteHeader(&tar.Header{Name: "openssl-source/" + name, Size: int64(len(content)), Mode: 0644}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := io.WriteString(writer, content); err != nil {
@@ -271,10 +271,152 @@ type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
+const header110 = `# define OPENSSL_VERSION_NUMBER  0x1010000fL
+# ifdef OPENSSL_FIPS
+#  define OPENSSL_VERSION_TEXT    "OpenSSL 1.1.0-fips  25 Aug 2016"
+# else
+#  define OPENSSL_VERSION_TEXT    "OpenSSL 1.1.0  25 Aug 2016"
+# endif`
+
+const header111w = `# define OPENSSL_VERSION_NUMBER  0x1010117fL
+# define OPENSSL_VERSION_TEXT    "OpenSSL 1.1.1w  11 Sep 2023"`
+
+func TestHistoricalHeaders(t *testing.T) {
+	req := request()
+	req.Version, req.ArtifactPath = "1.1.0l", t.TempDir()
+	files := map[string]string{
+		versionHeader: strings.NewReplacer("1.1.0", "1.1.0l", "0x1010000f", "0x101000cf").Replace(header110),
+		exportFile(libcrypto): `ASN1_INTEGER_it 3885 1_1_0 EXIST:!EXPORT_VAR_AS_FUNCTION:VARIABLE:
+ASN1_INTEGER_it 3885 1_1_0 EXIST:EXPORT_VAR_AS_FUNCTION:FUNCTION:
+BIO_printf 995 1_1_0 EXIST::FUNCTION:
+RSA_generate_key 3269 1_1_0 EXIST::FUNCTION:DEPRECATEDIN_0_9_8,RSA
+OCSP_RESPID_set_by_name 4157 1_1_0a EXIST::FUNCTION:OCSP
+`,
+		exportFile(libssl): `SSLv3_method 209 1_1_0 EXIST::FUNCTION:DEPRECATEDIN_1_1_0,SSL3_METHOD
+SSL_CTX_ctrl 223 1_1_0 EXIST::FUNCTION:
+`,
+		"include/openssl/asn1.h": `# define DECLARE_ASN1_ITEM(name) OPENSSL_EXTERN const ASN1_ITEM name##_it;
+# define DECLARE_ASN1_ITEM(name) const ASN1_ITEM * name##_it(void);
+DECLARE_ASN1_ITEM(ASN1_INTEGER)`,
+		"include/openssl/bio.h": `int BIO_printf(BIO *bio, const char *format, ...)
+__bio_h__attr__((__format__(__printf__, 2, 3)));`,
+		"include/openssl/rsa.h": `DEPRECATEDIN_0_9_8(RSA *RSA_generate_key(int bits, unsigned long e,
+    void (*callback)(int,int,void *), void *cb_arg))`,
+		"include/openssl/ocsp.h": "int OCSP_RESPID_set_by_name(OCSP_RESPID *respid, X509 *cert);",
+		ssl: `DEPRECATEDIN_1_1_0(__owur const SSL_METHOD *SSLv3_method(void))
+long SSL_CTX_ctrl(SSL_CTX *ctx, int cmd, long larg, void *parg);
+# define SSL_CTX_set_min_proto_version(ctx, version) SSL_CTX_ctrl(ctx, 123, version, NULL)`,
+	}
+	writeTree(t, req.ArtifactPath, files)
+	inv, err := (Adapter{}).Inventory(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := map[string]coverage.Member{}
+	for _, m := range inv.Members {
+		members[m.Name] = m
+	}
+	if m := members["ASN1_INTEGER_it"]; m.ReturnType != "const ASN1_ITEM *" || !slices.Equal(m.Platforms, []string{"EXPORT_VAR_AS_FUNCTION"}) {
+		t.Fatalf("generated ASN.1 accessor: %+v", m)
+	}
+	if m := members["RSA_generate_key"]; m.ReturnType != "RSA *" || !slices.Equal(m.Parameters, []string{"int", "unsigned long", "void (*)(int, int, void *)", "void *"}) {
+		t.Fatalf("deprecated callback prototype: %+v", m)
+	}
+	if len(inv.Members) != 7 || !members["BIO_printf"].Variadic || members["OCSP_RESPID_set_by_name"].Owner != libcrypto ||
+		members["SSLv3_method"].ReturnType != "const SSL_METHOD *" || members["SSL_CTX_ctrl"].Owner != libssl ||
+		!members["SSL_CTX_set_min_proto_version"].Macro || members["SSL_CTX_set_min_proto_version"].Owner != libssl {
+		t.Fatalf("historical declarations: %+v", inv.Members)
+	}
+	req.InventoryPath = filepath.Join(t.TempDir(), "saved.json")
+	if err := coverage.WriteJSON(req.InventoryPath, inv); err != nil {
+		t.Fatal(err)
+	}
+	req.Namespaces = []coverage.Namespace{{Name: ssl}}
+	if _, err := (Adapter{}).Inventory(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	req.Version = "1.1.0"
+	if _, err := (Adapter{}).Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "differs from") {
+		t.Fatalf("replayed a different patch: %v", err)
+	}
+	req.Version = "1.1.0l"
+	writeTree(t, req.ArtifactPath, map[string]string{versionHeader: header110})
+	if _, err := (Adapter{}).Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("replayed after opensslv.h changed: %v", err)
+	}
+}
+
+func TestHistoricalReleaseIdentity(t *testing.T) {
+	for _, tc := range []struct{ header, want string }{
+		{header110, "differs from"},
+		{"", "opensslv.h"},
+		{"/*\n" + header111w + "\n*/", "opensslv.h"},
+		{strings.ReplaceAll(header111w, "1.1.1w", "1.1.1"), "OPENSSL_VERSION_TEXT"},
+		{strings.ReplaceAll(header111w, "0x1010117f", "0x10101170"), "OPENSSL_VERSION_NUMBER"},
+		{strings.ReplaceAll(header111w, "0x1010117f", "0x10101171"), "OPENSSL_VERSION_NUMBER"},
+		{header111w + "\n" + header111w, "duplicate"},
+		{strings.ReplaceAll(header110, "1.1.0-fips", "1.1.0a-fips"), "OPENSSL_VERSION_TEXT"},
+	} {
+		req := request()
+		req.Version, req.ArtifactPath = "1.1.1w", filepath.Join(t.TempDir(), "source.tar.gz")
+		files := fixture()
+		delete(files, versionFile)
+		files[versionHeader] = tc.header
+		if err := os.WriteFile(req.ArtifactPath, archive(t, files), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (Adapter{}).Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("header %q: expected %q, got %v", tc.header, tc.want, err)
+		}
+	}
+}
+
+func TestUnsupportedAndLocalOnlyReleases(t *testing.T) {
+	req := request()
+	a := Adapter{Client: &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+		return nil, fmt.Errorf("unexpected request %s", r.URL)
+	})}}
+	for _, v := range []string{"1.0.2", "1.1", "1.1.0m", "1.1.1x", "1.1.1W", "1.1.1-pre9", "1.1.1w-dev", "1.1.2", "v1.1.1", "3.0", "3.0.0a"} {
+		req.Version = v
+		if _, err := a.Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "stable OpenSSL") {
+			t.Fatalf("unsupported release %s: %v", v, err)
+		}
+	}
+	req.Version = "1.1.1r"
+	if _, err := a.Inventory(context.Background(), req); err == nil || !strings.Contains(err.Error(), "--artifact") {
+		t.Fatalf("1.1.1r without local artifact: %v", err)
+	}
+	req.ArtifactPath = t.TempDir()
+	files := fixture()
+	delete(files, versionFile)
+	files[versionHeader] = strings.NewReplacer("1.1.1w", "1.1.1r", "0x1010117f", "0x1010112f").Replace(header111w)
+	writeTree(t, req.ArtifactPath, files)
+	if _, err := a.Inventory(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReleaseVerification(t *testing.T) {
-	const filename = "openssl-3.6.0.tar.gz"
-	const url = "https://github.com/openssl/openssl/releases/download/openssl-3.6.0/" + filename
-	tarball := archive(t, fixture())
+	for _, tc := range []struct{ version, tag, header string }{
+		{"3.6.0", "openssl-3.6.0", ""},
+		{"1.1.0", "OpenSSL_1_1_0", header110},
+		{"1.1.1w", "OpenSSL_1_1_1w", header111w},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			files := fixture()
+			if tc.header != "" {
+				delete(files, versionFile)
+				files[versionHeader] = tc.header
+			}
+			checkRelease(t, tc.version, tc.tag, archive(t, files))
+		})
+	}
+}
+
+func checkRelease(t *testing.T, version, tag string, tarball []byte) {
+	t.Helper()
+	filename := "openssl-" + version + ".tar.gz"
+	url := "https://github.com/openssl/openssl/releases/download/" + tag + "/" + filename
 	digest := coverage.SHA256(tarball)
 	for _, tc := range []struct{ checksum, want string }{
 		{digest + " *" + filename + "\n", ""},
@@ -284,7 +426,7 @@ func TestReleaseVerification(t *testing.T) {
 		{"garbage", "invalid OpenSSL .sha256"},
 	} {
 		req := request()
-		req.CacheDirectory = t.TempDir()
+		req.Version, req.CacheDirectory = version, t.TempDir()
 		cached := filepath.Join(req.CacheDirectory, "openssl", req.Version, filename)
 		client := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
 			var body io.Reader

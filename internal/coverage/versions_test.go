@@ -25,17 +25,61 @@ func TestCompareVersions(t *testing.T) {
 }
 
 func TestBounds(t *testing.T) {
+	order := versionOrder{}
 	bounds := Bounds{Since: "1.84", Until: "1.86"}
 	for version, want := range map[string]bool{"1.83": false, "1.84": true, "1.84.0": true, "1.85.2": true, "1.86": false, "1.86-rc1": true} {
-		if got, err := bounds.Includes(version); err != nil || got != want {
+		if got, err := order.includes(bounds, version); err != nil || got != want {
 			t.Fatalf("%s: got %v, %v", version, got, err)
 		}
 	}
-	if err := (Bounds{Since: "2.0", Until: "1.0"}).validate("x"); err == nil || !strings.Contains(err.Error(), "must precede") {
+	if err := order.validate(Bounds{Since: "2.0", Until: "1.0"}, "x"); err == nil || !strings.Contains(err.Error(), "must precede") {
 		t.Fatalf("inverted bounds accepted: %v", err)
 	}
-	if err := (Bounds{Since: "next"}).validate("x"); err == nil {
+	if err := order.validate(Bounds{Since: "next"}, "x"); err == nil {
 		t.Fatal("malformed bound accepted")
+	}
+}
+
+func TestOpenSSLPatchOrdering(t *testing.T) {
+	profile := Profile{
+		Language: "cpp", Library: "openssl",
+		ReviewedVersions: []string{"1.1.1w", "1.1.0l", "1.1.1", "1.1.0"},
+		Packages:         []Namespace{{Name: "include/openssl/evp.h", Bounds: Bounds{Since: "1.1.1", Until: "1.1.1w"}}},
+	}
+	if err := ValidateProfile(profile); err != nil {
+		t.Fatal(err)
+	}
+	review := profile.Review("1.1.1a")
+	if review.Reviewed || review.Nearest != "1.1.1" || !reflect.DeepEqual(review.ReviewedVersions, []string{"1.1.0", "1.1.0l", "1.1.1", "1.1.1w"}) {
+		t.Fatalf("patch review: %+v", review)
+	}
+	bounds := &profile.Packages[0].Bounds
+	tag := LibraryTag{Library: &profile.Library, Since: &bounds.Since, Until: &bounds.Until}
+	set := "Digest"
+	manifest := Manifest{
+		Language: "cpp", Roots: []string{"digest"},
+		RuleSets: []RuleSet{{ID: set, Versions: &tag}},
+		Rules:    []Rule{{ID: "digest", DeclaringRuleSet: &set}},
+	}
+	if err := validateManifest(manifest); err != nil {
+		t.Fatal(err)
+	}
+	for v, want := range map[string]int{"1.1.0l": 0, "1.1.1": 1, "1.1.1a": 1, "1.1.1v": 1, "1.1.1w": 0, "3.0.0": 0} {
+		selected, err := SelectRules(manifest, "openssl", v)
+		if err != nil || selected.SelectedRules != want || len(profile.ForVersion(v).Packages) != want {
+			t.Fatalf("%s: expected %d rule and profile decisions, got %+v and %v: %v", v, want, selected, profile.ForVersion(v).Packages, err)
+		}
+	}
+	bounds.Since, bounds.Until = "1.1.1a", "1.1.1"
+	if ValidateProfile(profile) == nil || validateManifest(manifest) == nil {
+		t.Fatal("inverted patch range accepted")
+	}
+	// A bare letter remains a pre-release for other libraries and languages.
+	for _, other := range []Profile{{Language: "cpp", Library: "other"}, {Language: "python", Library: "openssl"}} {
+		other.Packages = profile.Packages
+		if err := ValidateProfile(other); err != nil || len(other.ForVersion("1.1.1a").Packages) != 1 {
+			t.Fatalf("OpenSSL ordering leaked into %s/%s: %v", other.Language, other.Library, err)
+		}
 	}
 }
 

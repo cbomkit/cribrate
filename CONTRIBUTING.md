@@ -15,7 +15,7 @@ python3 -m unittest discover -s internal/adapter/python -p 'inventory_test.py'
 ```
 
 Tests live beside the packages they exercise. Suite checks run offline against
-cached Go module fixtures. Adapter tests build their own fixtures for each
+cached Go module and OpenSSL fixtures. Adapter tests build their own fixtures for each
 ecosystem. Live Java tests need JDK tools and are skipped otherwise, and the Go
 adapter also inventories the local GOROOT.
 

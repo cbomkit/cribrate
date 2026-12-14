@@ -96,12 +96,7 @@ func Check(ctx context.Context, options CheckOptions, log io.Writer) (CheckResul
 	// Measure profiles and releases in a stable order so logs and reports are comparable.
 	measured := coverage.Baseline{Schema: coverage.BaselineSchema, SchemaVersion: 1, ToolVersion: Version, Measurements: []coverage.BaselineMeasurement{}}
 	for _, entry := range profiles {
-		versions := append([]string{}, entry.profile.ReviewedVersions...)
-		sort.SliceStable(versions, func(i, j int) bool {
-			order, _ := coverage.CompareVersions(versions[i], versions[j])
-			return order < 0
-		})
-		for _, version := range versions {
+		for _, version := range entry.profile.SortedReviewedVersions() {
 			fmt.Fprintf(log, "Measuring %s@%s\n", entry.id, version)
 			loaded := inputs{manifest: entry.manifest.manifest, ruleBytes: entry.manifest.bytes, profile: entry.profile, profileBytes: entry.bytes}
 			inspected, err := inspect(ctx, loaded, Options{Version: version, Cache: options.Cache}, log)

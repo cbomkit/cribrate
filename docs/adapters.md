@@ -12,7 +12,7 @@ adapter that translates native names into the vocabulary used by the language's
 | `python` | Python | PyPI wheels and sdists, local archives or source trees | Embedded `inventory.py`, Python 3.9+, never imports the package |
 | `go` | Go | go.dev source releases (`std`), proxy.golang.org module zips, local trees | `go/parser` in the CLI, no toolchain needed |
 | `csharp` | C# | NuGet packages, including `Microsoft.NETCore.App.Ref` | ECMA-335 metadata reader in the CLI, no .NET SDK needed |
-| `cpp` | C/C++ global calls | OpenSSL 3.x releases, local tarballs or source trees | libcrypto and libssl export lists and public headers, no C toolchain needed |
+| `cpp` | C/C++ global calls | OpenSSL 1.1 and 3.x releases, local tarballs or source trees | libcrypto and libssl export lists and public headers, no C toolchain needed |
 
 ## Request and result
 
@@ -88,6 +88,11 @@ release's build scripts. `NOEXIST` and variable records supply no function
 signatures. A full recursive inspection lists exports without public
 declarations on stderr. Malformed exports and conflicting signatures fail
 inspection. The release surface spans build configurations.
+
+In 1.1, `DEPRECATEDIN_*` can wrap a whole prototype. The adapter recovers
+that declaration and retains the export conditions. For ASN.1 items that
+can be either variables or functions it reads the `EXPORT_VAR_AS_FUNCTION`
+declaration, with the platform condition recorded on the function.
 
 Inventory v4 groups functions under `libcrypto` and `libssl`. Each module's
 namespace is its name. `namespaces` lists inspected public headers, plus the
@@ -185,11 +190,16 @@ PyPI SHA-256 digests, Go module zip layout, Go release `VERSION`, and NuGet
 `.nuspec` metadata, and OpenSSL's published SHA-256 digest.
 
 For `openssl`, the adapter downloads `openssl-<version>.tar.gz` and its
-`.sha256` from the `openssl-<version>` GitHub release of `openssl/openssl`.
-It verifies the archive before caching and rechecks the digest on cache hits.
+`.sha256` from the GitHub release of `openssl/openssl`. Tags use underscores
+for 1.1 (`OpenSSL_1_1_1w`) and dots for 3.x (`openssl-3.6.0`). The adapter
+verifies the archive before caching and rechecks the digest on cache hits.
+The [1.1.1r tag](https://github.com/openssl/openssl/tree/OpenSSL_1_1_1r)
+has no published archive and checksum pair. Use `measure` or `review` with
+`--artifact` for that release; `check` requires downloadable releases.
+
 A local `--artifact` works offline: a tarball is checked against an adjacent
-`.sha256` when present, and a tree digest covers `VERSION.dat`, both export
-lists when present, and public header sources. `util/libcrypto.num` is always
+`.sha256` when present, and a tree digest covers the version source, export
+lists and public header sources. `util/libcrypto.num` is always
 required, including for TLS wrappers. TLS headers and recursive inspection
 also require `util/libssl.num`. Reuse an inventory with the original tarball
 or tree via `--inventory` and `--artifact`. The `cpp` adapter is now v2.
@@ -213,6 +223,7 @@ with Python 3, inspection fails rather than substituting another release.
 | `go` (std) | Go release such as `1.24.0` | `VERSION` in the source release or GOROOT |
 | `go` (module) | Module version such as `v0.45.0` | Module proxy path and `go.mod` module path |
 | `csharp` | NuGet version such as `9.0.0` | `.nuspec` version |
+| `cpp` | OpenSSL `1.1.0` through `1.1.0l` or `1.1.1` through `1.1.1w` | `OPENSSL_VERSION_NUMBER` and `OPENSSL_VERSION_TEXT` in `include/openssl/opensslv.h` must agree on the exact final release, including its [patch letter](profiles.md#openssl-release-boundaries) |
 | `cpp` | Stable OpenSSL `3.x.y`, for example `3.6.0` | Exact `MAJOR`, `MINOR`, and `PATCH` in `VERSION.dat`, without prerelease or build tags |
 
 ## Profile-declared artifacts

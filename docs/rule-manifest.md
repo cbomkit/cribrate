@@ -87,6 +87,11 @@ rules detect and the releases they apply to:
 An ID is either a library or a platform in every set that names it, and every
 range must be ordered.
 
+For `cpp` rules tagged `openssl`, a measured release such as `1.1.1w` is
+later than `1.1.1`, so a rule set with `since: "1.1.1"` runs on both.
+The [EVP example](profiles.md#openssl-release-boundaries) uses the detector's
+numeric bounds to select rules on historical OpenSSL releases.
+
 When measuring `library@version`, cribrate keeps a rule if its rule set
 satisfies one of these conditions:
 

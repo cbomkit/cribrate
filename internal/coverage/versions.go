@@ -17,10 +17,19 @@ func (b Bounds) bounded() bool {
 	return b.Since != "" || b.Until != ""
 }
 
-// Includes reports whether version falls inside the bounds.
-func (b Bounds) Includes(version string) (bool, error) {
+// A release's spelling is preserved in reports and inventory identities.
+// Only comparisons depend on the language and library being measured.
+type versionOrder struct {
+	openssl bool
+}
+
+func orderFor(language, library string) versionOrder {
+	return versionOrder{openssl: language == "cpp" && library == "openssl"}
+}
+
+func (o versionOrder) includes(b Bounds, version string) (bool, error) {
 	if b.Since != "" {
-		order, err := CompareVersions(version, b.Since)
+		order, err := o.compare(version, b.Since)
 		if err != nil {
 			return false, err
 		}
@@ -29,7 +38,7 @@ func (b Bounds) Includes(version string) (bool, error) {
 		}
 	}
 	if b.Until != "" {
-		order, err := CompareVersions(version, b.Until)
+		order, err := o.compare(version, b.Until)
 		if err != nil {
 			return false, err
 		}
@@ -40,16 +49,16 @@ func (b Bounds) Includes(version string) (bool, error) {
 	return true, nil
 }
 
-func (b Bounds) validate(subject string) error {
+func (o versionOrder) validate(b Bounds, subject string) error {
 	for _, bound := range []string{b.Since, b.Until} {
 		if bound != "" {
-			if _, err := parseVersion(bound); err != nil {
+			if _, err := o.parse(bound); err != nil {
 				return fmt.Errorf("%s: %w", subject, err)
 			}
 		}
 	}
 	if b.Since != "" && b.Until != "" {
-		if order, _ := CompareVersions(b.Since, b.Until); order >= 0 {
+		if order, _ := o.compare(b.Since, b.Until); order >= 0 {
 			return fmt.Errorf("%s: since %q must precede until %q", subject, b.Since, b.Until)
 		}
 	}
@@ -65,10 +74,10 @@ type version struct {
 }
 
 var versionPrefix = regexp.MustCompile(`^(?:v|go)?([0-9]+(?:\.[0-9]+)*)(.*)$`)
+var opensslPatch = regexp.MustCompile(`^1\.1\.[01][a-z]$`)
 
-// parseVersion reads the numeric release shared by Maven, PyPI, NuGet, Go, and JDK
-// versions. Trailing zero components are insignificant, so 1.81 equals 1.81.0.
-func parseVersion(value string) (version, error) {
+// Trailing zero components are insignificant, so 1.81 equals 1.81.0.
+func (o versionOrder) parse(value string) (version, error) {
 	match := versionPrefix.FindStringSubmatch(value)
 	if match == nil {
 		return version{}, fmt.Errorf("version %q has no numeric release", value)
@@ -87,7 +96,8 @@ func parseVersion(value string) (version, error) {
 	switch {
 	case parsed.qualifier == "" || strings.HasPrefix(parsed.qualifier, "+"):
 		parsed.qualifier = ""
-	case strings.Contains(parsed.qualifier, "post"):
+	case strings.Contains(parsed.qualifier, "post") || o.openssl && opensslPatch.MatchString(value):
+		// In OpenSSL 1.1 the single letter is a patch level: 1.1.1 < 1.1.1a < 1.1.1w.
 		parsed.suffix = 1
 	default:
 		parsed.suffix = -1
@@ -98,14 +108,22 @@ func parseVersion(value string) (version, error) {
 // CompareVersions orders two releases by their numeric components. A pre-release such
 // as 2.0-rc1 or 2.0rc1 precedes 2.0, and a post-release such as 2.0.post1 follows it.
 func CompareVersions(left, right string) (int, error) {
-	a, err := parseVersion(left)
+	return versionOrder{}.compare(left, right)
+}
+
+func (o versionOrder) compare(left, right string) (int, error) {
+	a, err := o.parse(left)
 	if err != nil {
 		return 0, err
 	}
-	b, err := parseVersion(right)
+	b, err := o.parse(right)
 	if err != nil {
 		return 0, err
 	}
+	return a.compare(b), nil
+}
+
+func (a version) compare(b version) int {
 	for index := 0; index < len(a.release) || index < len(b.release); index++ {
 		x, y := "0", "0"
 		if index < len(a.release) {
@@ -115,16 +133,16 @@ func CompareVersions(left, right string) (int, error) {
 			y = b.release[index]
 		}
 		if len(x) != len(y) {
-			return sign(len(x) - len(y)), nil
+			return sign(len(x) - len(y))
 		}
 		if x != y {
-			return strings.Compare(x, y), nil
+			return strings.Compare(x, y)
 		}
 	}
 	if a.suffix != b.suffix {
-		return sign(a.suffix - b.suffix), nil
+		return sign(a.suffix - b.suffix)
 	}
-	return strings.Compare(a.qualifier, b.qualifier), nil
+	return strings.Compare(a.qualifier, b.qualifier)
 }
 
 func sign(value int) int {

@@ -105,14 +105,16 @@ func uniqueSorted(values []string) []string {
 // SortMeasurements orders measurements by profile and then by release.
 func SortMeasurements(measurements []BaselineMeasurement) {
 	sort.SliceStable(measurements, func(i, j int) bool {
-		if measurements[i].Profile != measurements[j].Profile {
-			return measurements[i].Profile < measurements[j].Profile
+		a, b := measurements[i], measurements[j]
+		if a.Profile != b.Profile {
+			return a.Profile < b.Profile
 		}
-		order, err := CompareVersions(measurements[i].Version, measurements[j].Version)
-		if err != nil {
-			return measurements[i].Version < measurements[j].Version
+		left, errA := orderFor(a.Language, a.Library).parse(a.Version)
+		right, errB := orderFor(b.Language, b.Library).parse(b.Version)
+		if errA != nil || errB != nil {
+			return a.Version < b.Version
 		}
-		return order < 0
+		return left.compare(right) < 0
 	})
 }
 
