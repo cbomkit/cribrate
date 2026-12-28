@@ -1,4 +1,4 @@
-// Package python inventories public Python APIs through an embedded static-analysis helper.
+// Package python inventories Python distributions and CPython's hashlib API.
 package python
 
 import (
@@ -28,8 +28,8 @@ import (
 //go:embed inventory.py
 var helper []byte
 
-// Adapter statically parses Python sources and stubs; it never imports the package,
-// so platform-specific wheels and compiled extensions can be inspected anywhere.
+// Adapter reads distributions statically. CPython profiles use the selected
+// interpreter's own hashlib module to discover its native constructors.
 type Adapter struct {
 	Client *http.Client
 }
@@ -49,6 +49,9 @@ func (a Adapter) Inventory(ctx context.Context, request adapter.Request) (covera
 	if request.Language != "python" || request.Library.Adapter != "python" {
 		return coverage.Inventory{}, fmt.Errorf("Python adapter requires language and adapter python")
 	}
+	if metadata := request.Library.Artifact; metadata != nil && metadata.Ecosystem == "cpython" {
+		return runtimeInventory(ctx, request)
+	}
 	if !versionPattern.MatchString(request.Version) {
 		return coverage.Inventory{}, fmt.Errorf("expected a PyPI release such as 46.0.3, got %q", request.Version)
 	}
@@ -59,18 +62,24 @@ func (a Adapter) Inventory(ctx context.Context, request adapter.Request) (covera
 	if err != nil {
 		return coverage.Inventory{}, err
 	}
+	return inventory(ctx, request, artifact, interpreter())
+}
+
+func inventory(ctx context.Context, request adapter.Request, artifact, python string) (coverage.Inventory, error) {
+	// Both archives and runtime snapshots bind saved inventories to their original inputs.
 	digest, err := digestOf(artifact)
 	if err != nil {
 		return coverage.Inventory{}, err
 	}
 
+	// Reuse a saved inventory or analyze the artifact's Python declarations.
 	var inventory coverage.Inventory
 	if request.InventoryPath != "" {
 		if _, err := coverage.Load(request.InventoryPath, "api-inventory", &inventory); err != nil {
 			return coverage.Inventory{}, err
 		}
 	} else {
-		raw, err := inspect(ctx, artifact, request)
+		raw, err := inspect(ctx, artifact, python, request)
 		if err != nil {
 			return coverage.Inventory{}, err
 		}
@@ -86,6 +95,8 @@ func (a Adapter) Inventory(ctx context.Context, request adapter.Request) (covera
 			return coverage.Inventory{}, err
 		}
 	}
+
+	// Check the requested release and scope on both paths.
 	if err := adapter.Verify(inventory, request, digest, identity); err != nil {
 		return coverage.Inventory{}, err
 	}
@@ -322,7 +333,7 @@ func interpreter() string {
 	return "python3"
 }
 
-func inspect(ctx context.Context, artifact string, request adapter.Request) (raw, error) {
+func inspect(ctx context.Context, artifact, python string, request adapter.Request) (raw, error) {
 	kind, err := format(artifact)
 	if err != nil {
 		return raw{}, err
@@ -357,7 +368,7 @@ func inspect(ctx context.Context, artifact string, request adapter.Request) (raw
 	}
 
 	// Isolated mode keeps user site packages and PYTHON* variables out of the analysis.
-	command := exec.CommandContext(ctx, interpreter(), "-I", "-S", script, requestFile, output)
+	command := exec.CommandContext(ctx, python, "-I", "-S", script, requestFile, output)
 	var stderr bytes.Buffer
 	command.Stdout = request.Log
 	command.Stderr = &stderr

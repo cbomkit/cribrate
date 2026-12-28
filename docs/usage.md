@@ -68,7 +68,9 @@ Add `--save-inventory bcprov-1.81-api.json` to a measurement. Reuse it with
 The adapter checks identity, version, checksum, and namespace coverage. A saved
 inventory can be measured against a new rule manifest without running
 inspection again. JDK inventories are bound to the runtime's release file
-instead of an archive.
+instead of an archive. For [CPython hashlib](profiles.md#cpython-hashlib),
+the adapter checks the installed runtime's release and public signatures
+again before reusing the saved inventory.
 
 OpenSSL `cpp` adapter v2 adds [libssl](profiles.md#openssl-libssl) to inventory
 schema v4. Regenerate inventories from adapter v1, including libcrypto-only

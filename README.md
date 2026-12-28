@@ -30,7 +30,8 @@ miss.
 - **A CI gate.** `check` compares a suite of libraries with a committed
   baseline and fails when a covered entry point loses its rule.
 - **Few dependencies.** A single binary. Go, C#, and OpenSSL need no toolchain, and
-  Python packages are read statically, never imported.
+  Python distributions are read statically. For `hashlib`, cribrate inspects
+  the selected CPython runtime's built-in constructors.
 
 ## Installation
 
@@ -54,7 +55,7 @@ Python artifacts needs a runtime; measuring a saved inventory needs none:
 | Language | Needs |
 | --- | --- |
 | Java | JDK 17+ (`java` on `PATH` or `JAVA_HOME`; `JAVA_HOME_<release>` per measured JDK release) |
-| Python | Python 3.9+ (`python3`, or set `CRIBRATE_PYTHON`) |
+| Python | Python 3.9+ (`python3`, or set `CRIBRATE_PYTHON`); for [hashlib](docs/profiles.md#cpython-hashlib), the exact CPython release |
 | Go | Nothing |
 | C# | Nothing |
 | C/C++ (`cpp`, OpenSSL 1.1 and 3.x libcrypto and libssl) | Nothing |
