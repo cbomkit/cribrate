@@ -10,6 +10,7 @@ adapter that translates native names into the vocabulary used by the language's
 | --- | --- | --- | --- |
 | `java` | Java | Maven repositories, local JARs, a JDK per release (`jdk`) | Embedded `LibraryApiInventory.java`, JDK 17+ |
 | `python` | Python | PyPI wheels and sdists, local archives or source trees | Embedded `inventory.py`, Python 3.9+, never imports the package |
+| `python` | Python | Installed CPython (`cpython`, `hashlib`) | Public call signatures from the selected interpreter |
 | `go` | Go | go.dev source releases (`std`), proxy.golang.org module zips, local trees | `go/parser` in the CLI, no toolchain needed |
 | `csharp` | C# | NuGet packages, including `Microsoft.NETCore.App.Ref` | ECMA-335 metadata reader in the CLI, no .NET SDK needed |
 | `cpp` | C/C++ global calls | OpenSSL 1.1 and 3.x releases, local tarballs or source trees | libcrypto and libssl export lists and public headers, no C toolchain needed |
@@ -76,6 +77,20 @@ dictionary's `total` setting unless `Required` or `NotRequired` overrides it.
 When the key set is unknown, `variadicKeywords` records an open `**kwargs`.
 Rules that depend on an undeclared keyword, and their follow-up rules, need
 review. An unrestricted `any` rule still matches.
+
+### CPython hashlib
+
+CPython installs the named digest constructors at runtime. The Python adapter
+runs an embedded helper with `-I -S` and imports only trusted standard-library
+modules. It reads `inspect.signature` for each public callable in `hashlib`,
+including functions available by qualified name but omitted from `__all__`.
+An unreadable signature fails inspection. The helper calls no digest functions.
+
+The static Python analyzer reads the resulting stub. The artifact checksum
+covers the exact CPython release and the sorted declarations. Replaying a
+saved inventory requires the same runtime snapshot. Select the interpreter
+with [the runtime environment variables](profiles.md#cpython-hashlib);
+`--artifact` is rejected. PyPI archives and local packages remain static inputs.
 
 ### OpenSSL public declarations
 
@@ -219,7 +234,8 @@ with Python 3, inspection fails rather than substituting another release.
 | --- | --- | --- |
 | `java` (Maven) | Numeric release, trailing zeros equivalent | `Implementation-Version`, `Bundle-Version`, Maven `pom.properties`, else the downloaded coordinates |
 | `java` (JDK) | Feature release such as `21` | `Runtime.version()` of the JDK in `JAVA_HOME_<release>`, else `JAVA_HOME`; updates match |
-| `python` | PEP 440 release such as `46.0.3` | `Version` in wheel `METADATA` or sdist `PKG-INFO` |
+| `python` (PyPI) | PEP 440 release such as `46.0.3` | `Version` in wheel `METADATA` or sdist `PKG-INFO` |
+| `python` (CPython) | Final `3.x.y` | Exact `sys.version_info` of the selected CPython interpreter |
 | `go` (std) | Go release such as `1.24.0` | `VERSION` in the source release or GOROOT |
 | `go` (module) | Module version such as `v0.45.0` | Module proxy path and `go.mod` module path |
 | `csharp` | NuGet version such as `9.0.0` | `.nuspec` version |
@@ -242,7 +258,8 @@ artifact it measures:
 }
 ```
 
-`ecosystem` is `maven`, `jdk`, `pypi`, `go`, `nuget`, or `openssl` (coordinates
+`ecosystem` is `maven`, `jdk`, `pypi`, `cpython` (coordinates `hashlib`),
+`go`, `nuget`, or `openssl` (coordinates
 `openssl/openssl`). `repository` changes the
 Maven repository. `dependencies` adds Maven JARs to the inspection class path or
 NuGet packages that supply base types. `framework` selects a NuGet target

@@ -39,6 +39,7 @@
             "maven",
             "jdk",
             "pypi",
+            "cpython",
             "go",
             "openssl",
             "nuget"
@@ -76,6 +77,10 @@
         {
           "if": {"properties": {"ecosystem": {"const": "openssl"}}},
           "then": {"properties": {"coordinates": {"const": "openssl/openssl"}}}
+        },
+        {
+          "if": {"properties": {"ecosystem": {"const": "cpython"}}},
+          "then": {"properties": {"coordinates": {"const": "hashlib"}}}
         },
         {
           "if": {

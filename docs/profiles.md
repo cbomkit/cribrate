@@ -51,6 +51,20 @@ The full format is defined by the
 [testdata/scope-profile.json](../testdata/scope-profile.json) is a minimal
 example.
 
+## CPython hashlib
+
+Use `"language": "python"` and
+`"artifact": {"ecosystem": "cpython", "coordinates": "hashlib"}` for the
+standard library. Set `library` to the manifest's Python platform ID.
+Select the `hashlib` package and list the public functions under the
+`hashlib` module's `methods`, including the named constructors you want to score.
+
+Set `CRIBRATE_PYTHON_3_12` to a CPython executable for the 3.12 line, for
+example. The fallback is `CRIBRATE_PYTHON`, then `python3`. Each reviewed
+release must match the interpreter's full version, including the patch.
+Use a build with inspectable signatures (tested with CPython 3.11 to 3.15).
+The available functions can depend on the interpreter's OpenSSL build.
+
 ## OpenSSL libcrypto
 
 The `cpp` adapter measures global C calls against stable OpenSSL 1.1 and 3.x releases.
